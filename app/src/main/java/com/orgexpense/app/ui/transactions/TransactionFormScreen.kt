@@ -165,8 +165,6 @@ fun TransactionFormScreen(
                 onValueChange = { note = it },
                 label = { Text("Expenditure name") },
                 singleLine = true,
-                isError = note.isBlank(),
-                supportingText = { if (note.isBlank()) Text("Required") },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
