@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import kotlinx.coroutines.flow.first
@@ -40,6 +42,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val isEdit = orgId != null
 
     var name by remember { mutableStateOf("") }
@@ -90,6 +93,7 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
             Button(
                 onClick = {
                     if (name.isBlank() || saving) return@Button
+                    if (!ensureOnline(context)) return@Button
                     saving = true
                     scope.launch {
                         try {

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.ExpenseTransaction
@@ -336,7 +337,7 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
                 val cal = Calendar.getInstance().apply {
                     clear(); set(year, month - 1, 1, 12, 0, 0)
                 }
-                scope.launch {
+                if (ensureOnline(context)) scope.launch {
                     ServiceLocator.transactionRepository.add(
                         effectiveOrgId,
                         ExpenseTransaction(

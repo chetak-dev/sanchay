@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.RentPayment
@@ -72,6 +74,7 @@ private val PendingRed = Color(0xFFC62828)
 @Composable
 fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val tenantsState by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
@@ -213,7 +216,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
             onDismiss = { showAddTenant = false },
             onAdd = { name, rent, start ->
                 showAddTenant = false
-                scope.launch {
+                if (ensureOnline(context)) scope.launch {
                     ServiceLocator.tenantRepository.add(orgId, name, rent, start)
                 }
             },
@@ -229,7 +232,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
             onDismiss = { collectFor = null },
             onConfirm = { date, mode, remarks ->
                 collectFor = null
-                scope.launch {
+                if (ensureOnline(context)) scope.launch {
                     ServiceLocator.rentPaymentRepository.add(
                         orgId,
                         RentPayment(

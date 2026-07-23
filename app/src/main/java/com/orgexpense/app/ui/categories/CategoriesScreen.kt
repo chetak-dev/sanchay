@@ -32,9 +32,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import kotlinx.coroutines.launch
@@ -43,6 +45,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CategoriesScreen(user: AppUser, orgId: String, navController: NavController) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val categoriesState by remember(orgId) {
         ServiceLocator.categoryRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -87,7 +90,7 @@ fun CategoriesScreen(user: AppUser, orgId: String, navController: NavController)
                         headlineContent = { Text(cat.name) },
                         trailingContent = {
                             IconButton(onClick = {
-                                scope.launch {
+                                if (ensureOnline(context)) scope.launch {
                                     ServiceLocator.categoryRepository.softDelete(orgId, cat.id)
                                 }
                             }) {
@@ -120,7 +123,9 @@ fun CategoriesScreen(user: AppUser, orgId: String, navController: NavController)
                     onClick = {
                         val name = newName.trim()
                         showAdd = false
-                        scope.launch { ServiceLocator.categoryRepository.add(orgId, name) }
+                        if (ensureOnline(context)) {
+                            scope.launch { ServiceLocator.categoryRepository.add(orgId, name) }
+                        }
                     },
                 ) { Text("Add") }
             },

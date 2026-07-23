@@ -1,8 +1,10 @@
 package com.orgexpense.app.ui
 
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+
+/** True if the device currently has validated internet access. */
+fun deviceIsOnline(context: Context): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    val network = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+/**
+ * Returns true when online. When offline, shows a message that nothing was saved
+ * and returns false so the caller can abort the write.
+ */
+fun ensureOnline(context: Context): Boolean {
+    if (deviceIsOnline(context)) return true
+    Toast.makeText(
+        context,
+        "No internet — nothing was saved. Please try again when you're back online.",
+        Toast.LENGTH_LONG,
+    ).show()
+    return false
+}
 
 /** Observes the device's internet connectivity as Compose state (true = online). */
 @Composable
@@ -78,7 +103,7 @@ fun OfflineBanner(online: Boolean, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "No internet — changes will sync when you reconnect",
+                    "No internet — you can't save changes right now",
                     style = MaterialTheme.typography.labelMedium,
                 )
             }

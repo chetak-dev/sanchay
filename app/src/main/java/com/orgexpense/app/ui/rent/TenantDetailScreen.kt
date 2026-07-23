@@ -38,12 +38,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.RentPayment
@@ -69,6 +71,7 @@ fun TenantDetailScreen(
     navController: NavController,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val tenants by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -190,7 +193,7 @@ fun TenantDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showOffboard = false
-                    scope.launch {
+                    if (ensureOnline(context)) scope.launch {
                         ServiceLocator.tenantRepository.offboard(orgId, tenant.id, endDate)
                         navController.popBackStack()
                     }
@@ -232,7 +235,7 @@ fun TenantDetailScreen(
             onDismiss = { collectPeriod = null },
             onConfirm = { date, mode, remarks ->
                 collectPeriod = null
-                scope.launch {
+                if (ensureOnline(context)) scope.launch {
                     ServiceLocator.rentPaymentRepository.add(
                         orgId,
                         RentPayment(

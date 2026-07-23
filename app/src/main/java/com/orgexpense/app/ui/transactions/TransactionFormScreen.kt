@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.ExpenseTransaction
@@ -65,6 +67,7 @@ fun TransactionFormScreen(
     navController: NavController,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val isEdit = txId != null
 
     val categories by remember(orgId) {
@@ -218,6 +221,7 @@ fun TransactionFormScreen(
                 onClick = {
                     val value = amount.toDoubleOrNull()
                     if (value == null || value <= 0 || note.isBlank() || saving) return@Button
+                    if (!ensureOnline(context)) return@Button
                     saving = true
                     scope.launch {
                         try {
