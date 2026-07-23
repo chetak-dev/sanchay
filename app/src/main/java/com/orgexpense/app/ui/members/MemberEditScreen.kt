@@ -106,12 +106,12 @@ fun MemberEditScreen(uid: String, navController: NavController) {
             Row(Modifier.padding(top = 8.dp)) {
                 RoleChip("Unassigned", role == UserRole.UNASSIGNED) { role = UserRole.UNASSIGNED }
                 Spacer(Modifier.width(8.dp))
-                RoleChip("Admin", role == UserRole.ADMIN) { role = UserRole.ADMIN }
+                RoleChip("Org Admin", role == UserRole.ORG_ADMIN) { role = UserRole.ORG_ADMIN }
                 Spacer(Modifier.width(8.dp))
                 RoleChip("User", role == UserRole.USER) { role = UserRole.USER }
             }
 
-            if (role == UserRole.ADMIN) {
+            if (role == UserRole.ORG_ADMIN) {
                 Spacer(Modifier.height(16.dp))
                 Text("Admin access")
                 Row(Modifier.padding(top = 8.dp)) {
@@ -179,13 +179,13 @@ fun MemberEditScreen(uid: String, navController: NavController) {
                 onClick = {
                     if (saving) return@Button
                     if (role == UserRole.USER && orgId == null) return@Button
-                    if (role == UserRole.ADMIN && adminOrgIds.isEmpty()) return@Button
+                    if (role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()) return@Button
                     saving = true
                     scope.launch {
                         try {
                             val repo = ServiceLocator.userRepository
                             when (role) {
-                                UserRole.ADMIN -> repo.assignAdmin(uid, access, adminOrgIds.toList())
+                                UserRole.ORG_ADMIN -> repo.assignAdmin(uid, access, adminOrgIds.toList())
                                 UserRole.USER -> repo.assignUser(uid, orgId!!, perms)
                                 else -> repo.setUnassigned(uid)
                             }
@@ -198,7 +198,7 @@ fun MemberEditScreen(uid: String, navController: NavController) {
                 },
                 enabled = loaded && !saving &&
                     !(role == UserRole.USER && orgId == null) &&
-                    !(role == UserRole.ADMIN && adminOrgIds.isEmpty()),
+                    !(role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "Saving…" else "Save")

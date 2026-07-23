@@ -15,25 +15,25 @@ data class AppUser(
     val permissions: UserPermissions = UserPermissions.NONE,
     val disabled: Boolean = false,
 ) {
-    val isHost: Boolean get() = role == UserRole.HOST
-    val isAdmin: Boolean get() = role == UserRole.ADMIN
+    val isSiteAdmin: Boolean get() = role == UserRole.SITE_ADMIN
+    val isOrgAdmin: Boolean get() = role == UserRole.ORG_ADMIN
     val isUser: Boolean get() = role == UserRole.USER
 
     /** Granted access and not disabled. */
     val isAssigned: Boolean get() = role != UserRole.UNASSIGNED && !disabled
 
-    /** Only the Host may create or delete organizations. */
-    val canCreateOrg: Boolean get() = isHost
+    /** Only the Site Admin may create or delete organizations. */
+    val canCreateOrg: Boolean get() = isSiteAdmin
 
-    val canViewReports: Boolean get() = isHost || isAdmin
+    val canViewReports: Boolean get() = isSiteAdmin || isOrgAdmin
 
     /** Can edit data (transactions/categories/budgets/tenants) within [orgId]. */
     fun managesOrg(orgId: String): Boolean =
-        isHost || (isAdmin && adminAccess == AdminAccess.EDIT && orgId in adminOrgIds)
+        isSiteAdmin || (isOrgAdmin && adminAccess == AdminAccess.EDIT && orgId in adminOrgIds)
 
     /** Can view the given organization. */
     fun canViewOrg(orgId: String): Boolean =
-        isHost || (isAdmin && orgId in adminOrgIds) || (isUser && this.orgId == orgId)
+        isSiteAdmin || (isOrgAdmin && orgId in adminOrgIds) || (isUser && this.orgId == orgId)
 
     fun toMap(): Map<String, Any?> = mapOf(
         "email" to email,

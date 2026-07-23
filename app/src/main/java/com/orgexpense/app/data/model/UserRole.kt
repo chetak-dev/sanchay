@@ -3,14 +3,17 @@ package com.orgexpense.app.data.model
 /**
  * High-level role of a signed-in account.
  *
- * - [HOST]: exactly one per app (matched by email). Full access.
- * - [ADMIN]: assigned by the Host; see [AdminAccess] for view/edit level.
+ * - [SITE_ADMIN]: exactly one per app (matched by email). Full access.
+ * - [ORG_ADMIN]: assigned by the Site Admin; see [AdminAccess] for view/edit level.
  * - [USER]: belongs to a single organization; see [UserPermissions].
  * - [UNASSIGNED]: signed in but not yet granted any access.
+ *
+ * Wire values are intentionally kept as "host"/"admin" to preserve existing
+ * stored data and Firestore security rules.
  */
 enum class UserRole(val wire: String) {
-    HOST("host"),
-    ADMIN("admin"),
+    SITE_ADMIN("host"),
+    ORG_ADMIN("admin"),
     USER("user"),
     UNASSIGNED("unassigned");
 
@@ -20,7 +23,7 @@ enum class UserRole(val wire: String) {
     }
 }
 
-/** Access level for an [UserRole.ADMIN]. */
+/** Access level for an [UserRole.ORG_ADMIN]. */
 enum class AdminAccess(val wire: String) {
     VIEW("view"),
     EDIT("edit");

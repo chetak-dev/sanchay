@@ -60,12 +60,12 @@ fun HomeScreen(
     onSignOut: (Context) -> Unit,
 ) {
     val context = LocalContext.current
-    val isManager = user.isHost || user.isAdmin
+    val isManager = user.isSiteAdmin || user.isOrgAdmin
 
     val orgsFlow = remember(user.uid) {
         when {
-            // Host and Admins can view all organizations (Admins edit only their assigned orgs).
-            user.isHost || user.isAdmin -> ServiceLocator.organizationRepository.watchAll()
+            // Site and Org Admins can view all organizations (Org Admins edit only their assigned orgs).
+            user.isSiteAdmin || user.isOrgAdmin -> ServiceLocator.organizationRepository.watchAll()
             user.orgId != null ->
                 ServiceLocator.organizationRepository.watchById(user.orgId)
                     .map { org -> listOfNotNull(org) }
@@ -82,7 +82,7 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("OrgExpense") },
                 actions = {
-                    if (user.isHost) {
+                    if (user.isSiteAdmin) {
                         IconButton(onClick = { navController.navigate(Routes.MEMBERS) }) {
                             Icon(Icons.Filled.Groups, contentDescription = "Members")
                         }
@@ -190,8 +190,8 @@ private fun ProfileDialog(
 }
 
 private fun roleLabel(user: AppUser): String = when {
-    user.isHost -> "Host"
-    user.isAdmin -> if (user.adminAccess == AdminAccess.EDIT) "Admin · Edit" else "Admin · View"
+    user.isSiteAdmin -> "Site Admin"
+    user.isOrgAdmin -> if (user.adminAccess == AdminAccess.EDIT) "Org Admin · Edit" else "Org Admin · View"
     user.isUser -> "User"
     else -> "Unassigned"
 }

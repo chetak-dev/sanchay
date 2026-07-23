@@ -1,5 +1,6 @@
 package com.orgexpense.app.data.repo
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.orgexpense.app.data.model.Tenant
@@ -7,6 +8,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.Calendar
+import java.util.Date
 
 class TenantRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -25,12 +28,13 @@ class TenantRepository(
         awaitClose { reg.remove() }
     }
 
-    suspend fun add(orgId: String, name: String, monthlyRent: Double, startPeriod: String) {
+    suspend fun add(orgId: String, name: String, monthlyRent: Double, startDate: Date) {
         tenants(orgId).add(
             mapOf(
                 "name" to name.trim(),
                 "monthlyRent" to monthlyRent,
-                "startPeriod" to startPeriod,
+                "startDate" to Timestamp(startDate),
+                "startPeriod" to periodOf(startDate),
                 "active" to true,
                 "createdAt" to FieldValue.serverTimestamp(),
             )
@@ -42,15 +46,22 @@ class TenantRepository(
         tenantId: String,
         name: String,
         monthlyRent: Double,
-        startPeriod: String,
+        startDate: Date,
     ) {
         tenants(orgId).document(tenantId).update(
             mapOf(
                 "name" to name.trim(),
                 "monthlyRent" to monthlyRent,
-                "startPeriod" to startPeriod,
+                "startDate" to Timestamp(startDate),
+                "startPeriod" to periodOf(startDate),
             )
         ).await()
+    }
+
+    /** Derive the `YYYY-MM` period a start date falls in. */
+    private fun periodOf(date: Date): String {
+        val c = Calendar.getInstance().apply { time = date }
+        return "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
     }
 
     suspend fun deactivate(orgId: String, tenantId: String) {

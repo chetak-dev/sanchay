@@ -15,6 +15,10 @@ data class RentPayment(
     val amount: Double,
     val date: Date,
     val createdBy: String,
+    /** How the rent was paid, e.g. Cash, UPI, Bank transfer. */
+    val mode: String = "",
+    /** Free-text remarks for this payment. */
+    val note: String = "",
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "tenantId" to tenantId,
@@ -22,6 +26,8 @@ data class RentPayment(
         "amount" to amount,
         "date" to Timestamp(date),
         "createdBy" to createdBy,
+        "mode" to mode,
+        "note" to note,
     )
 
     companion object {
@@ -32,6 +38,8 @@ data class RentPayment(
             amount = doc.getDouble("amount") ?: 0.0,
             date = doc.getTimestamp("date")?.toDate() ?: Date(),
             createdBy = doc.getString("createdBy") ?: "",
+            mode = doc.getString("mode") ?: "",
+            note = doc.getString("note") ?: "",
         )
     }
 }

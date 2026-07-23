@@ -96,14 +96,14 @@ fun InviteScreen(user: AppUser, navController: NavController) {
 
             Text("Role")
             Row(Modifier.padding(top = 8.dp)) {
-                FilterChip(role == UserRole.ADMIN, { role = UserRole.ADMIN }, { Text("Admin") })
+                FilterChip(role == UserRole.ORG_ADMIN, { role = UserRole.ORG_ADMIN }, { Text("Org Admin") })
                 Spacer(Modifier.width(8.dp))
                 FilterChip(role == UserRole.USER, { role = UserRole.USER }, { Text("User") })
             }
 
-            if (role == UserRole.ADMIN) {
+            if (role == UserRole.ORG_ADMIN) {
                 Spacer(Modifier.height(16.dp))
-                Text("Admin access")
+                Text("Org Admin access")
                 Row(Modifier.padding(top = 8.dp)) {
                     FilterChip(access == AdminAccess.VIEW, { access = AdminAccess.VIEW }, { Text("View") })
                     Spacer(Modifier.width(8.dp))
@@ -163,15 +163,15 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                 onClick = {
                     if (saving || !emailValid) return@Button
                     if (role == UserRole.USER && orgId == null) return@Button
-                    if (role == UserRole.ADMIN && adminOrgIds.isEmpty()) return@Button
+                    if (role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()) return@Button
                     saving = true
                     scope.launch {
                         try {
                             ServiceLocator.userRepository.createInvite(
                                 email = email,
                                 role = role,
-                                adminAccess = if (role == UserRole.ADMIN) access else null,
-                                adminOrgIds = if (role == UserRole.ADMIN) adminOrgIds.toList() else emptyList(),
+                                adminAccess = if (role == UserRole.ORG_ADMIN) access else null,
+                                adminOrgIds = if (role == UserRole.ORG_ADMIN) adminOrgIds.toList() else emptyList(),
                                 orgId = if (role == UserRole.USER) orgId else null,
                                 permissions = if (role == UserRole.USER) perms else UserPermissions.NONE,
                                 createdBy = user.uid,
@@ -185,7 +185,7 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                 },
                 enabled = !saving && emailValid &&
                     !(role == UserRole.USER && orgId == null) &&
-                    !(role == UserRole.ADMIN && adminOrgIds.isEmpty()),
+                    !(role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "Sending…" else "Create invite")
@@ -213,8 +213,8 @@ private fun sendInviteEmail(
     access: AdminAccess,
 ) {
     val roleDesc = when (role) {
-        UserRole.ADMIN ->
-            if (access == AdminAccess.EDIT) "an Admin (edit access)" else "an Admin (view access)"
+        UserRole.ORG_ADMIN ->
+            if (access == AdminAccess.EDIT) "an Org Admin (edit access)" else "an Org Admin (view access)"
         UserRole.USER -> "a User"
         else -> "a member"
     }

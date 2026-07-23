@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ import androidx.navigation.NavController
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.ExpenseTransaction
+import com.orgexpense.app.data.model.MonthlyExpenseKind
 import com.orgexpense.app.data.model.TransactionType
 import com.orgexpense.app.ui.rent.RentCalc
 import com.orgexpense.app.ui.util.Format
@@ -91,11 +94,23 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
-    val monthTxs = remember(txs, year, month) { ReportCalc.inMonth(txs, year, month) }
+    // Offline monthly expenses (house rent / electricity) are kept out of the org
+    // ledger and only summarized in this report.
+    val ledgerTxs = remember(txs) { txs.filter { it.monthlyKind == null } }
+    val monthTxs = remember(ledgerTxs, year, month) { ReportCalc.inMonth(ledgerTxs, year, month) }
     val summary = remember(monthTxs) { ReportCalc.summarize(monthTxs) }
-    val trend = remember(txs, year, month) { ReportCalc.trailingTrend(txs, year, month, 6) }
+    val trend = remember(ledgerTxs, year, month) { ReportCalc.trailingTrend(ledgerTxs, year, month, 6) }
     val slices = remember(monthTxs, categoryNames) {
         ReportCalc.debitByCategory(monthTxs, categoryNames)
+    }
+    val monthlyExtras = remember(txs, year, month) {
+        ReportCalc.inMonth(txs, year, month).filter { it.monthlyKind != null }
+    }
+    val houseRentPaid = remember(monthlyExtras) {
+        monthlyExtras.filter { it.monthlyKind == MonthlyExpenseKind.HOUSE_RENT }.sumOf { it.amount }
+    }
+    val elecBillPaid = remember(monthlyExtras) {
+        monthlyExtras.filter { it.monthlyKind == MonthlyExpenseKind.ELEC_BILL }.sumOf { it.amount }
     }
     val rentCollected = remember(rentPayments, year, month) {
         RentCalc.collected(rentPayments, RentCalc.period(year, month))
@@ -212,19 +227,22 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
             Spacer(Modifier.height(8.dp))
 
             // Summary
-            // Monthly report: rent collected vs expenses
+            // Monthly report: rent collected, expenses, and offline monthly bills
             val otherIncome = summary.credit
-            val netPosition = rentCollected + summary.credit - summary.debit
+            val netPosition =
+                rentCollected + otherIncome - summary.debit - houseRentPaid - elecBillPaid
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Monthly report", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
-                    NetRow("Rent collected", Format.money(rentCollected, currency), CreditGreen)
+                    NetRow("Total rent collected", Format.money(rentCollected, currency), CreditGreen)
+                    NetRow("Total expenses", Format.money(summary.debit, currency), DebitRed)
+                    NetRow("House rent paid", Format.money(houseRentPaid, currency), DebitRed)
+                    NetRow("Elec bill paid", Format.money(elecBillPaid, currency), DebitRed)
                     if (otherIncome > 0) {
                         NetRow("Other income", Format.money(otherIncome, currency), CreditGreen)
                     }
-                    NetRow("Total expenses", Format.money(summary.debit, currency), DebitRed)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(8.dp))
                     NetRow(
                         "Final expenditure",
                         Format.money(netPosition, currency),
@@ -281,9 +299,8 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
         AddExpenseDialog(
             currency = currency,
             monthLabel = monthLabel,
-            categories = categories,
             onDismiss = { showAddExpense = false },
-            onAdd = { amount, note, categoryId ->
+            onAdd = { kind, amount, note ->
                 showAddExpense = false
                 val cal = Calendar.getInstance().apply {
                     clear(); set(year, month - 1, 1, 12, 0, 0)
@@ -297,8 +314,11 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
                             amount = amount,
                             date = cal.time,
                             createdBy = user.uid,
-                            categoryId = categoryId,
-                            note = note,
+                            monthlyKind = kind,
+                            note = note.ifBlank {
+                                if (kind == MonthlyExpenseKind.HOUSE_RENT) "House rent"
+                                else "Electricity bill"
+                            },
                         ),
                     )
                 }
@@ -312,21 +332,33 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
 private fun AddExpenseDialog(
     currency: String,
     monthLabel: String,
-    categories: List<com.orgexpense.app.data.model.ExpenseCategory>,
     onDismiss: () -> Unit,
-    onAdd: (Double, String, String?) -> Unit,
+    onAdd: (MonthlyExpenseKind, Double, String) -> Unit,
 ) {
+    var kind by remember { mutableStateOf(MonthlyExpenseKind.HOUSE_RENT) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var categoryId by remember { mutableStateOf<String?>(null) }
-    var categoryMenu by remember { mutableStateOf(false) }
-    val categoryName = categories.firstOrNull { it.id == categoryId }?.name ?: "None"
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add expense — $monthLabel") },
+        title = { Text("Add monthly expense — $monthLabel") },
         text = {
             Column {
+                Text("Type", style = MaterialTheme.typography.labelMedium)
+                Row(Modifier.padding(top = 4.dp)) {
+                    FilterChip(
+                        selected = kind == MonthlyExpenseKind.HOUSE_RENT,
+                        onClick = { kind = MonthlyExpenseKind.HOUSE_RENT },
+                        label = { Text("House rent") },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = kind == MonthlyExpenseKind.ELEC_BILL,
+                        onClick = { kind = MonthlyExpenseKind.ELEC_BILL },
+                        label = { Text("Electricity bill") },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { input -> amount = input.filter { it.isDigit() || it == '.' } },
@@ -339,48 +371,16 @@ private fun AddExpenseDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Description (e.g. Electricity, House rent)") },
+                    label = { Text("Remarks (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (categories.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    ExposedDropdownMenuBox(
-                        expanded = categoryMenu,
-                        onExpandedChange = { categoryMenu = it },
-                    ) {
-                        OutlinedTextField(
-                            value = categoryName,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Category") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenu)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                        )
-                        ExposedDropdownMenu(categoryMenu, { categoryMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("None") },
-                                onClick = { categoryId = null; categoryMenu = false },
-                            )
-                            categories.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(cat.name) },
-                                    onClick = { categoryId = cat.id; categoryMenu = false },
-                                )
-                            }
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = (amount.toDoubleOrNull() ?: 0.0) > 0,
-                onClick = { onAdd(amount.toDouble(), note.trim(), categoryId) },
+                onClick = { onAdd(kind, amount.toDouble(), note.trim()) },
             ) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

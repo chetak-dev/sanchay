@@ -110,14 +110,14 @@ private fun SectionHeader(text: String) {
 }
 
 private fun roleLabel(u: AppUser): String = when (u.role) {
-    UserRole.HOST -> "Host"
-    UserRole.ADMIN -> if (u.adminAccess == AdminAccess.EDIT) "Admin · Edit" else "Admin · View"
+    UserRole.SITE_ADMIN -> "Site Admin"
+    UserRole.ORG_ADMIN -> if (u.adminAccess == AdminAccess.EDIT) "Org Admin · Edit" else "Org Admin · View"
     UserRole.USER -> "User"
     UserRole.UNASSIGNED -> "Unassigned"
 }
 
 private fun inviteLabel(role: UserRole, access: AdminAccess?): String = when (role) {
-    UserRole.ADMIN -> if (access == AdminAccess.EDIT) "Admin · Edit" else "Admin · View"
+    UserRole.ORG_ADMIN -> if (access == AdminAccess.EDIT) "Org Admin · Edit" else "Org Admin · View"
     UserRole.USER -> "User"
     else -> role.name.lowercase()
 }

@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.GridView
@@ -22,6 +24,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +84,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
 
     var period by remember { mutableStateOf(RentCalc.currentPeriod()) }
     var showAddTenant by remember { mutableStateOf(false) }
+    var collectFor by remember { mutableStateOf<Tenant?>(null) }
 
     val expected = remember(tenants, period) { RentCalc.expected(tenants, period) }
     val collected = remember(txs, period) { RentCalc.collected(txs, period) }
@@ -154,21 +160,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                             arrears = arrears,
                             canRecord = canRecord && status == RentStatus.PENDING,
                             onClick = { navController.navigate(Routes.tenantDetail(orgId, tenant.id)) },
-                            onCollect = {
-                                scope.launch {
-                                    ServiceLocator.rentPaymentRepository.add(
-                                        orgId,
-                                        RentPayment(
-                                            id = "",
-                                            tenantId = tenant.id,
-                                            period = period,
-                                            amount = tenant.monthlyRent,
-                                            date = Date(),
-                                            createdBy = user.uid,
-                                        ),
-                                    )
-                                }
-                            },
+                            onCollect = { collectFor = tenant },
                         )
                         HorizontalDivider()
                     }
@@ -185,6 +177,34 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                 showAddTenant = false
                 scope.launch {
                     ServiceLocator.tenantRepository.add(orgId, name, rent, start)
+                }
+            },
+        )
+    }
+
+    collectFor?.let { tenant ->
+        CollectRentDialog(
+            tenantName = tenant.name,
+            periodLabel = RentCalc.label(period),
+            amount = tenant.monthlyRent,
+            currency = currency,
+            onDismiss = { collectFor = null },
+            onConfirm = { date, mode, remarks ->
+                collectFor = null
+                scope.launch {
+                    ServiceLocator.rentPaymentRepository.add(
+                        orgId,
+                        RentPayment(
+                            id = "",
+                            tenantId = tenant.id,
+                            period = period,
+                            amount = tenant.monthlyRent,
+                            date = date,
+                            createdBy = user.uid,
+                            mode = mode,
+                            note = remarks,
+                        ),
+                    )
                 }
             },
         )
@@ -250,11 +270,12 @@ private fun StatusChip(label: String, color: Color) {
 private fun AddTenantDialog(
     currency: String,
     onDismiss: () -> Unit,
-    onAdd: (String, Double, String) -> Unit,
+    onAdd: (String, Double, Date) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var rent by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf(RentCalc.currentPeriod()) }
+    var startDate by remember { mutableStateOf(Date()) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -279,23 +300,40 @@ private fun AddTenantDialog(
                 )
                 Spacer(Modifier.height(12.dp))
                 Text("Rent starts from", style = MaterialTheme.typography.labelMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { start = RentCalc.shift(start, -1) }) {
-                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Earlier")
-                    }
-                    Text(RentCalc.label(start), style = MaterialTheme.typography.bodyLarge)
-                    IconButton(onClick = { start = RentCalc.shift(start, 1) }) {
-                        Icon(Icons.Filled.ChevronRight, contentDescription = "Later")
-                    }
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(Format.date(startDate))
                 }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank() && (rent.toDoubleOrNull() ?: 0.0) > 0,
-                onClick = { onAdd(name.trim(), rent.toDouble(), start) },
+                onClick = { onAdd(name.trim(), rent.toDouble(), startDate) },
             ) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = startDate.time)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dateState.selectedDateMillis?.let { startDate = Date(it) }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
 }

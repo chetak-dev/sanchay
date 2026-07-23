@@ -40,7 +40,7 @@ class UserRepository(
                 uid = firebaseUser.uid,
                 email = email,
                 displayName = displayName,
-                role = UserRole.HOST,
+                role = UserRole.SITE_ADMIN,
                 permissions = UserPermissions.ALL,
             )
 
@@ -109,7 +109,7 @@ class UserRepository(
     suspend fun assignAdmin(uid: String, access: AdminAccess, orgIds: List<String>) {
         users.document(uid).update(
             mapOf(
-                "role" to UserRole.ADMIN.wire,
+                "role" to UserRole.ORG_ADMIN.wire,
                 "adminAccess" to access.wire,
                 "adminOrgIds" to orgIds,
                 "orgId" to null,

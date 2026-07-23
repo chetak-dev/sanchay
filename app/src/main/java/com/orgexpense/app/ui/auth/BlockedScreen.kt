@@ -53,7 +53,7 @@ fun BlockedScreen(email: String, onSignOut: (Context) -> Unit) {
                     if (email.isNotBlank()) append(" ($email)")
                     append(
                         " isn't assigned to an organization yet. Please ask the " +
-                            "Host to grant you access, then sign in again."
+                            "Site Admin to grant you access, then sign in again."
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,

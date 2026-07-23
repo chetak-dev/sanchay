@@ -96,7 +96,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
     val context = LocalContext.current
     LaunchedEffect(org, transactions) {
         val o = org
-        val t = transactions
+        val t = transactions?.filter { it.monthlyKind == null }
         if (o != null && t != null) {
             val bal = t.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount } -
                 t.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
@@ -116,8 +116,8 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
                     }
                 },
                 actions = {
-                    // Rent is available to Host and Admins (not regular users).
-                    if (user.isHost || user.isAdmin) {
+                    // Rent is available to Site and Org Admins (not regular users).
+                    if (user.isSiteAdmin || user.isOrgAdmin) {
                         IconButton(onClick = { navController.navigate(Routes.tenants(orgId)) }) {
                             Icon(Icons.Filled.Home, contentDescription = "Rent")
                         }
@@ -143,7 +143,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
                                     navController.navigate(Routes.orgEdit(orgId))
                                 },
                             )
-                            if (user.isHost) {
+                            if (user.isSiteAdmin) {
                                 DropdownMenuItem(
                                     text = { Text("Delete organization") },
                                     leadingIcon = { Icon(Icons.Filled.Delete, null) },
@@ -166,7 +166,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
             }
         },
     ) { padding ->
-        val txs = transactions
+        val txs = transactions?.filter { it.monthlyKind == null }
         val visibleTxs = txs?.filter { tx ->
             (typeFilter == null || tx.type == typeFilter) &&
                 (query.isBlank() ||

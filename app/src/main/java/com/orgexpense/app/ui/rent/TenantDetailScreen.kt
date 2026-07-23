@@ -42,7 +42,6 @@ import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.RentPayment
 import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.launch
-import java.util.Date
 
 private val PaidGreen = Color(0xFF1B873F)
 private val PendingRed = Color(0xFFC62828)
@@ -81,6 +80,7 @@ fun TenantDetailScreen(
     }
     val arrears = if (tenant != null) RentCalc.arrears(tenant, txs, current) else 0.0
     var showOffboard by remember { mutableStateOf(false) }
+    var collectPeriod by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -133,21 +133,7 @@ fun TenantDetailScreen(
                         when (status) {
                             RentStatus.PAID -> Text("Paid", color = PaidGreen, fontWeight = FontWeight.Bold)
                             else -> if (canRecord && tenant != null) {
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        ServiceLocator.rentPaymentRepository.add(
-                                            orgId,
-                                            RentPayment(
-                                                id = "",
-                                                tenantId = tenant.id,
-                                                period = p,
-                                                amount = tenant.monthlyRent,
-                                                date = Date(),
-                                                createdBy = user.uid,
-                                            ),
-                                        )
-                                    }
-                                }) { Text("Collect") }
+                                OutlinedButton(onClick = { collectPeriod = p }) { Text("Collect") }
                             } else {
                                 Text("Pending", color = PendingRed)
                             }
@@ -175,6 +161,35 @@ fun TenantDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showOffboard = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    val periodToCollect = collectPeriod
+    if (periodToCollect != null && tenant != null) {
+        CollectRentDialog(
+            tenantName = tenant.name,
+            periodLabel = RentCalc.label(periodToCollect),
+            amount = tenant.monthlyRent,
+            currency = currency,
+            onDismiss = { collectPeriod = null },
+            onConfirm = { date, mode, remarks ->
+                collectPeriod = null
+                scope.launch {
+                    ServiceLocator.rentPaymentRepository.add(
+                        orgId,
+                        RentPayment(
+                            id = "",
+                            tenantId = tenant.id,
+                            period = periodToCollect,
+                            amount = tenant.monthlyRent,
+                            date = date,
+                            createdBy = user.uid,
+                            mode = mode,
+                            note = remarks,
+                        ),
+                    )
+                }
             },
         )
     }
