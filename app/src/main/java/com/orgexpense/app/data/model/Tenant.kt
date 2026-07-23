@@ -14,12 +14,21 @@ data class Tenant(
     /** Actual date rent starts from. */
     val startDate: Date,
     val active: Boolean = true,
+    /** Date the tenant was removed (may be backdated). Null while active. */
+    val endDate: Date? = null,
 ) {
     /** First month rent is due, as `YYYY-MM` (derived from [startDate]). */
     val startPeriod: String
         get() {
             val c = Calendar.getInstance().apply { time = startDate }
             return "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
+        }
+
+    /** Last month the tenant is liable for rent, `YYYY-MM`, or null if still active. */
+    val endPeriod: String?
+        get() = endDate?.let {
+            val c = Calendar.getInstance().apply { time = it }
+            "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
         }
 
     companion object {
@@ -33,6 +42,7 @@ data class Tenant(
                 monthlyRent = doc.getDouble("monthlyRent") ?: 0.0,
                 startDate = start,
                 active = doc.getBoolean("active") ?: true,
+                endDate = doc.getTimestamp("endDate")?.toDate(),
             )
         }
 

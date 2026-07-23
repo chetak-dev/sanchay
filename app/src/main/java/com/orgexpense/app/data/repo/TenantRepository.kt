@@ -64,7 +64,13 @@ class TenantRepository(
         return "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
     }
 
-    suspend fun deactivate(orgId: String, tenantId: String) {
-        tenants(orgId).document(tenantId).update("active", false).await()
+    suspend fun offboard(orgId: String, tenantId: String, endDate: Date) {
+        tenants(orgId).document(tenantId).update(
+            mapOf(
+                "active" to false,
+                "endDate" to Timestamp(endDate),
+                "endPeriod" to periodOf(endDate),
+            )
+        ).await()
     }
 }

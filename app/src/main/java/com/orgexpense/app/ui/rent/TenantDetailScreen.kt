@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -21,9 +25,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +48,16 @@ import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.RentPayment
 import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.launch
+import java.util.Date
 
 private val PaidGreen = Color(0xFF1B873F)
 private val PendingRed = Color(0xFFC62828)
+
+@OptIn(ExperimentalMaterial3Api::class)
+private val PastOrTodayDates = object : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+        utcTimeMillis <= System.currentTimeMillis()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,15 +159,37 @@ fun TenantDetailScreen(
     }
 
     if (showOffboard && tenant != null) {
+        var endDate by remember { mutableStateOf(Date()) }
+        var showEndPicker by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showOffboard = false },
             title = { Text("Offboard ${tenant.name}?") },
-            text = { Text("They'll be removed from the active rent list. Past payment records are kept.") },
+            text = {
+                Column {
+                    Text("They'll be removed from the active rent list. Past payment records are kept.")
+                    Spacer(Modifier.height(12.dp))
+                    Text("Removal date", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "Backdate this if the tenant left earlier.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showEndPicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.CalendarMonth, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(Format.date(endDate))
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showOffboard = false
                     scope.launch {
-                        ServiceLocator.tenantRepository.deactivate(orgId, tenant.id)
+                        ServiceLocator.tenantRepository.offboard(orgId, tenant.id, endDate)
                         navController.popBackStack()
                     }
                 }) { Text("Offboard") }
@@ -163,6 +198,26 @@ fun TenantDetailScreen(
                 TextButton(onClick = { showOffboard = false }) { Text("Cancel") }
             },
         )
+        if (showEndPicker) {
+            val dateState = rememberDatePickerState(
+                initialSelectedDateMillis = endDate.time,
+                selectableDates = PastOrTodayDates,
+            )
+            DatePickerDialog(
+                onDismissRequest = { showEndPicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        dateState.selectedDateMillis?.let { endDate = Date(it) }
+                        showEndPicker = false
+                    }) { Text("OK") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEndPicker = false }) { Text("Cancel") }
+                },
+            ) {
+                DatePicker(state = dateState)
+            }
+        }
     }
 
     val periodToCollect = collectPeriod
