@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -83,11 +82,6 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text("OrgExpense") },
                 actions = {
-                    if (user.canViewReports) {
-                        IconButton(onClick = { navController.navigate(Routes.REPORTS) }) {
-                            Icon(Icons.Filled.BarChart, contentDescription = "Reports")
-                        }
-                    }
                     if (user.isHost) {
                         IconButton(onClick = { navController.navigate(Routes.MEMBERS) }) {
                             Icon(Icons.Filled.Groups, contentDescription = "Members")
@@ -206,7 +200,6 @@ private fun roleLabel(user: AppUser): String = when {
 private fun OrgRow(org: Organization, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(org.name) },
-        supportingContent = { Text(org.currencyCode) },
         leadingContent = { Icon(Icons.Filled.Apartment, contentDescription = null) },
         trailingContent = {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)

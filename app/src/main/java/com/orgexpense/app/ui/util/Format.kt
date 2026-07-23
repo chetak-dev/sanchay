@@ -7,7 +7,7 @@ import java.util.Date
 import java.util.Locale
 
 object Format {
-    fun money(amount: Double, currencyCode: String): String {
+    fun money(amount: Double, currencyCode: String = "INR"): String {
         return try {
             val nf = NumberFormat.getCurrencyInstance(Locale.getDefault())
             nf.currency = Currency.getInstance(currencyCode)

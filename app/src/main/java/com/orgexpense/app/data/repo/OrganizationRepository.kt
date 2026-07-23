@@ -43,11 +43,10 @@ class OrganizationRepository(
         }
     }
 
-    suspend fun create(name: String, currencyCode: String, createdBy: String): String {
+    suspend fun create(name: String, createdBy: String): String {
         val ref = orgs.add(
             mapOf(
                 "name" to name.trim(),
-                "currencyCode" to currencyCode,
                 "createdBy" to createdBy,
                 "deleted" to false,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -56,11 +55,10 @@ class OrganizationRepository(
         return ref.id
     }
 
-    suspend fun update(orgId: String, name: String, currencyCode: String) {
+    suspend fun update(orgId: String, name: String) {
         orgs.document(orgId).update(
             mapOf(
                 "name" to name.trim(),
-                "currencyCode" to currencyCode,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
         ).await()

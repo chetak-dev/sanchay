@@ -66,9 +66,6 @@ private val PendingRed = Color(0xFFC62828)
 fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
     val scope = rememberCoroutineScope()
 
-    val org by remember(orgId) {
-        ServiceLocator.organizationRepository.watchById(orgId)
-    }.collectAsStateWithLifecycle(initialValue = null)
     val tenants by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -76,7 +73,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
         ServiceLocator.rentPaymentRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val currency = org?.currencyCode ?: "INR"
+    val currency = "INR"
     val canManage = user.managesOrg(orgId)
     val canRecord = canManage
 

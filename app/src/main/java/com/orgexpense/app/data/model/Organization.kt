@@ -6,7 +6,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 data class Organization(
     val id: String,
     val name: String,
-    val currencyCode: String,
     val createdBy: String,
     val deleted: Boolean = false,
 ) {
@@ -14,7 +13,6 @@ data class Organization(
         fun fromSnapshot(doc: DocumentSnapshot): Organization = Organization(
             id = doc.id,
             name = doc.getString("name") ?: "",
-            currencyCode = doc.getString("currencyCode") ?: "INR",
             createdBy = doc.getString("createdBy") ?: "",
             deleted = doc.getBoolean("deleted") ?: false,
         )

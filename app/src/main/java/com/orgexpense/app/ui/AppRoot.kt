@@ -14,7 +14,6 @@ import com.orgexpense.app.ui.auth.BlockedScreen
 import com.orgexpense.app.ui.auth.SignInScreen
 import com.orgexpense.app.ui.auth.SplashScreen
 import com.orgexpense.app.ui.categories.CategoriesScreen
-import com.orgexpense.app.ui.home.HomeScreen
 import com.orgexpense.app.ui.members.InviteScreen
 import com.orgexpense.app.ui.members.MemberEditScreen
 import com.orgexpense.app.ui.members.MembersScreen
@@ -84,7 +83,7 @@ private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit)
     val navController = rememberNavController()
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            HomeScreen(user = user, navController = navController, onSignOut = onSignOut)
+            MainScaffold(user = user, navController = navController, onSignOut = onSignOut)
         }
         composable(Routes.ORG_NEW) {
             OrgFormScreen(user = user, orgId = null, navController = navController)

@@ -90,7 +90,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf<TransactionType?>(null) }
 
-    val currency = org?.currencyCode ?: "INR"
+    val currency = "INR"
 
     // Keep the home-screen widget in sync with the latest balance.
     val context = LocalContext.current
@@ -101,7 +101,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
             val bal = t.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount } -
                 t.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
             com.orgexpense.app.widget.BalanceWidgetProvider.setData(
-                context, o.name, Format.money(bal, o.currencyCode),
+                context, o.name, Format.money(bal),
             )
         }
     }

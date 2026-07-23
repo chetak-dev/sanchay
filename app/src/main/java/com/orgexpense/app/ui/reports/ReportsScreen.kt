@@ -59,7 +59,7 @@ import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReportsScreen(user: AppUser, navController: NavController) {
+fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean = true) {
     val orgs by remember(user.uid) {
         // Host and Admins can report on all organizations.
         ServiceLocator.organizationRepository.watchAll()
@@ -68,7 +68,7 @@ fun ReportsScreen(user: AppUser, navController: NavController) {
     var selectedOrgId by remember { mutableStateOf<String?>(null) }
     val effectiveOrgId = selectedOrgId ?: orgs.firstOrNull()?.id
     val selectedOrg = orgs.firstOrNull { it.id == effectiveOrgId }
-    val currency = selectedOrg?.currencyCode ?: "INR"
+    val currency = "INR"
 
     val now = remember { Calendar.getInstance() }
     var year by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
@@ -122,8 +122,10 @@ fun ReportsScreen(user: AppUser, navController: NavController) {
             TopAppBar(
                 title = { Text("Reports") },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (showBack) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {

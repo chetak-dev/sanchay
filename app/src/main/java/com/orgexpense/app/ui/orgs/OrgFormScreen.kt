@@ -42,7 +42,6 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
     val isEdit = orgId != null
 
     var name by remember { mutableStateOf("") }
-    var currency by remember { mutableStateOf("INR") }
     var saving by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(!isEdit) }
 
@@ -51,7 +50,6 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
             val org = ServiceLocator.organizationRepository.watchById(orgId).first()
             if (org != null) {
                 name = org.name
-                currency = org.currencyCode
             }
             loaded = true
         }
@@ -86,15 +84,6 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
                     imeAction = ImeAction.Next,
                 ),
             )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = currency,
-                onValueChange = { currency = it.uppercase().take(3) },
-                label = { Text("Currency code (e.g. INR, USD)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            )
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
@@ -104,9 +93,9 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
                         try {
                             val repo = ServiceLocator.organizationRepository
                             if (orgId == null) {
-                                repo.create(name, currency.ifBlank { "INR" }, user.uid)
+                                repo.create(name, user.uid)
                             } else {
-                                repo.update(orgId, name, currency.ifBlank { "INR" })
+                                repo.update(orgId, name)
                             }
                             navController.popBackStack()
                         } finally {
