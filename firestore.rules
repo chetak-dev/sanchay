@@ -26,21 +26,34 @@ service cloud.firestore {
       allow read: if isSignedIn() && (myUid() == uid || isHostOrAdmin());
       // Host manages any profile (role assignment).
       allow write: if isHost();
-      // Users may create/maintain only their own profile, without elevating role.
-      allow create, update: if isSignedIn() && myUid() == uid && selfRoleAllowed();
+      // Users may create their own profile: either unassigned, or matching a
+      // member authorization the Site Admin created for their email.
+      allow create, update: if isSignedIn() && myUid() == uid
+        && (selfRoleAllowed() || matchesMemberAuth());
 
       function selfRoleAllowed() {
         return (request.resource.data.role == 'host' && isHost())
           || request.resource.data.role == 'unassigned';
+      }
+
+      function matchesMemberAuth() {
+        let path =
+          /databases/$(database)/documents/invites/$(request.auth.token.email.lower());
+        return exists(path)
+          && get(path).data.role == request.resource.data.role
+          && get(path).data.orgId == request.resource.data.orgId
+          && get(path).data.adminAccess == request.resource.data.adminAccess
+          && get(path).data.adminOrgIds == request.resource.data.adminOrgIds
+          && get(path).data.permissions == request.resource.data.permissions;
       }
     }
 
     match /invites/{inviteId} {
       allow read, write: if isHost();
       allow read: if isSignedIn()
-        && resource.data.email == request.auth.token.email;
+        && resource.data.email == request.auth.token.email.lower();
       allow update: if isSignedIn()
-        && resource.data.email == request.auth.token.email
+        && resource.data.email == request.auth.token.email.lower()
         && request.resource.data.status == 'accepted';
     }
 

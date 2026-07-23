@@ -99,7 +99,11 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
     val ledgerTxs = remember(txs) { txs.filter { it.monthlyKind == null } }
     val monthTxs = remember(ledgerTxs, year, month) { ReportCalc.inMonth(ledgerTxs, year, month) }
     val summary = remember(monthTxs) { ReportCalc.summarize(monthTxs) }
-    val trend = remember(ledgerTxs, year, month) { ReportCalc.trailingTrend(ledgerTxs, year, month, 6) }
+    val trend = remember(ledgerTxs, year, month) {
+        // Don't include months before July 2026 (no data exists yet).
+        val count = (year * 12 + month - (2026 * 12 + 7) + 1).coerceIn(1, 6)
+        ReportCalc.trailingTrend(ledgerTxs, year, month, count)
+    }
     val slices = remember(monthTxs, categoryNames) {
         ReportCalc.debitByCategory(monthTxs, categoryNames)
     }
@@ -120,6 +124,12 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
         val c = Calendar.getInstance().apply { clear(); set(year, month - 1, 1) }
         Format.monthYear(c.time)
     }
+    // Reports are bounded: no earlier than July 2026 and no future months.
+    val periodIndex = year * 12 + month
+    val minIndex = 2026 * 12 + 7
+    val maxIndex = now.get(Calendar.YEAR) * 12 + (now.get(Calendar.MONTH) + 1)
+    val canGoPrev = periodIndex > minIndex
+    val canGoNext = periodIndex < maxIndex
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showAddExpense by remember { mutableStateOf(false) }
@@ -215,11 +225,11 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { shiftMonth(-1) }) {
+                IconButton(enabled = canGoPrev, onClick = { shiftMonth(-1) }) {
                     Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
                 }
                 Text(monthLabel, style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { shiftMonth(1) }) {
+                IconButton(enabled = canGoNext, onClick = { shiftMonth(1) }) {
                     Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
                 }
             }

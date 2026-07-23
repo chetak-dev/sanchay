@@ -58,7 +58,7 @@ fun MembersScreen(user: AppUser, navController: NavController) {
             ExtendedFloatingActionButton(
                 onClick = { navController.navigate(Routes.INVITE) },
                 icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                text = { Text("Invite") },
+                text = { Text("Add member") },
             )
         },
     ) { padding ->
@@ -79,7 +79,7 @@ fun MembersScreen(user: AppUser, navController: NavController) {
             }
 
             if (pending.isNotEmpty()) {
-                item { SectionHeader("Pending invites") }
+                item { SectionHeader("Awaiting first sign-in") }
                 items(pending, key = { it.id }) { inv ->
                     ListItem(
                         headlineContent = { Text(inv.email) },

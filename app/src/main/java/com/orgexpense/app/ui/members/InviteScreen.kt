@@ -50,7 +50,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun InviteScreen(user: AppUser, navController: NavController) {
     val scope = rememberCoroutineScope()
-    val context = androidx.compose.ui.platform.LocalContext.current
     val orgs by remember { ServiceLocator.organizationRepository.watchAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -69,7 +68,7 @@ fun InviteScreen(user: AppUser, navController: NavController) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Invite member") },
+                title = { Text("Add member") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -176,7 +175,6 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                                 permissions = if (role == UserRole.USER) perms else UserPermissions.NONE,
                                 createdBy = user.uid,
                             )
-                            sendInviteEmail(context, email.trim(), role, access)
                             navController.popBackStack()
                         } finally {
                             saving = false
@@ -188,7 +186,7 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                     !(role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (saving) "Sending…" else "Create invite")
+                Text(if (saving) "Adding\u2026" else "Add member")
             }
         }
     }
@@ -202,41 +200,5 @@ private fun PermSwitch(label: String, checked: Boolean, onChange: (Boolean) -> U
     ) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-/** Opens the device email app with a pre-filled invitation to the invitee. */
-private fun sendInviteEmail(
-    context: android.content.Context,
-    email: String,
-    role: UserRole,
-    access: AdminAccess,
-) {
-    val roleDesc = when (role) {
-        UserRole.ORG_ADMIN ->
-            if (access == AdminAccess.EDIT) "an Org Admin (edit access)" else "an Org Admin (view access)"
-        UserRole.USER -> "a User"
-        else -> "a member"
-    }
-    val subject = "You're invited to OrgExpense"
-    val body = buildString {
-        append("Hello,\n\n")
-        append("You've been invited to OrgExpense as $roleDesc.\n\n")
-        append("To get access, open the OrgExpense app and sign in with Google using ")
-        append("this email address ($email).\n\n")
-        append("Thanks.")
-    }
-    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
-        data = android.net.Uri.parse("mailto:")
-        putExtra(android.content.Intent.EXTRA_EMAIL, arrayOf(email))
-        putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
-        putExtra(android.content.Intent.EXTRA_TEXT, body)
-    }
-    try {
-        context.startActivity(
-            android.content.Intent.createChooser(intent, "Send invite email"),
-        )
-    } catch (_: Exception) {
-        // No email app available; the invite is still recorded in the app.
     }
 }

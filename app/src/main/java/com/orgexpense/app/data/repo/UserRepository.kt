@@ -34,7 +34,7 @@ class UserRepository(
         val email = (firebaseUser.email ?: "").trim()
         val displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email
 
-        var inviteRef: DocumentReference? = null
+        var memberRef: DocumentReference? = null
         val user: AppUser = when {
             email.equals(BuildConfig.HOST_EMAIL.trim(), ignoreCase = true) -> AppUser(
                 uid = firebaseUser.uid,
@@ -45,18 +45,23 @@ class UserRepository(
             )
 
             else -> {
-                inviteRef = findPendingInviteRef(email)
-                val invite = inviteRef?.get()?.await()?.let { Invite.fromSnapshot(it) }
-                if (invite != null) {
+                // The Site Admin may have added this account directly; the record
+                // is keyed by the lowercased email.
+                val candidate = invites.document(email.lowercase())
+                val member = candidate.get().await()
+                    .takeIf { it.exists() }
+                    ?.let { Invite.fromSnapshot(it) }
+                if (member != null && member.role != UserRole.UNASSIGNED) {
+                    memberRef = candidate
                     AppUser(
                         uid = firebaseUser.uid,
                         email = email,
                         displayName = displayName,
-                        role = invite.role,
-                        adminAccess = invite.adminAccess,
-                        adminOrgIds = invite.adminOrgIds,
-                        orgId = invite.orgId,
-                        permissions = invite.permissions,
+                        role = member.role,
+                        adminAccess = member.adminAccess,
+                        adminOrgIds = member.adminOrgIds,
+                        orgId = member.orgId,
+                        permissions = member.permissions,
                     )
                 } else {
                     AppUser(
@@ -71,20 +76,14 @@ class UserRepository(
 
         ref.set(user.toMap() + mapOf("createdAt" to FieldValue.serverTimestamp())).await()
 
-        if (inviteRef != null && user.role != UserRole.UNASSIGNED) {
-            inviteRef.update("status", "accepted", "acceptedUid", user.uid).await()
+        // Best-effort: mark the authorization consumed so it drops off the
+        // "awaiting sign-in" list. Never block login if this write is denied.
+        if (memberRef != null) {
+            runCatching {
+                memberRef.update("status", "accepted", "acceptedUid", user.uid).await()
+            }
         }
         return user
-    }
-
-    private suspend fun findPendingInviteRef(email: String): DocumentReference? {
-        val query = invites
-            .whereEqualTo("email", email.lowercase())
-            .whereEqualTo("status", "pending")
-            .limit(1)
-            .get()
-            .await()
-        return query.documents.firstOrNull()?.reference
     }
 
     fun watch(uid: String): Flow<AppUser?> = callbackFlow {

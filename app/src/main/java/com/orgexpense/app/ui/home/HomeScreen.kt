@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,10 +47,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.data.ServiceLocator
+import com.orgexpense.app.data.SettingsStore
 import com.orgexpense.app.data.model.AdminAccess
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.Organization
 import com.orgexpense.app.ui.Routes
+import com.orgexpense.app.ui.theme.ThemeManager
+import com.orgexpense.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -174,6 +179,23 @@ private fun ProfileDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(16.dp))
+                Text("Theme", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.height(4.dp))
+                val ctx = LocalContext.current
+                Row {
+                    ThemeMode.entries.forEachIndexed { index, mode ->
+                        if (index > 0) Spacer(Modifier.width(8.dp))
+                        FilterChip(
+                            selected = ThemeManager.mode == mode,
+                            onClick = {
+                                ThemeManager.mode = mode
+                                SettingsStore(ctx).themeMode = mode.wire
+                            },
+                            label = { Text(themeLabel(mode)) },
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -194,6 +216,12 @@ private fun roleLabel(user: AppUser): String = when {
     user.isOrgAdmin -> if (user.adminAccess == AdminAccess.EDIT) "Org Admin · Edit" else "Org Admin · View"
     user.isUser -> "User"
     else -> "Unassigned"
+}
+
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "System"
+    ThemeMode.LIGHT -> "Light"
+    ThemeMode.DARK -> "Dark"
 }
 
 @Composable
