@@ -1,6 +1,5 @@
 package com.orgexpense.app.ui.reports
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -120,17 +119,6 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
     }
     val rentCollected = remember(rentPayments, year, month) {
         RentCalc.collected(rentPayments, RentCalc.period(year, month))
-    }
-    // Trailing months (newest first), bounded so nothing before July 2026 shows.
-    val overview = remember(txs, rentPayments, year, month) {
-        val endPeriod = RentCalc.period(year, month)
-        val count = (year * 12 + month - (2026 * 12 + 7) + 1).coerceIn(1, 6)
-        RentCalc.trailingPeriods(endPeriod, count).reversed().map { p ->
-            val monthAll = ReportCalc.inMonth(txs, RentCalc.yearOf(p), RentCalc.monthOf(p))
-            val s = ReportCalc.summarize(monthAll)
-            val rc = RentCalc.collected(rentPayments, p)
-            MonthOverview(p, rc, s.debit, rc + s.credit - s.debit)
-        }
     }
 
     val monthLabel = remember(year, month) {
@@ -295,33 +283,6 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
 
             Spacer(Modifier.height(16.dp))
 
-            // 6-month summary table
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Last 6 months", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(4.dp))
-                    overview.forEach { row ->
-                        MonthSummaryRow(
-                            label = RentCalc.label(row.period),
-                            rentCollected = Format.money(row.rentCollected, currency),
-                            expenses = Format.money(row.expenses, currency),
-                            net = Format.money(row.net, currency),
-                            netColor = when {
-                                row.net > 0 -> CreditGreen
-                                row.net < 0 -> DebitRed
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                            onClick = {
-                                year = RentCalc.yearOf(row.period)
-                                month = RentCalc.monthOf(row.period)
-                            },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
             // Trend
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
@@ -330,7 +291,7 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
                         Arrangement.SpaceBetween,
                         Alignment.CenterVertically,
                     ) {
-                        Text("Trend", style = MaterialTheme.typography.titleSmall)
+                        Text("Last 6 months", style = MaterialTheme.typography.titleSmall)
                         ChartLegend()
                     }
                     TrendChart(trend)
@@ -453,41 +414,6 @@ private fun AddExpenseDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-private data class MonthOverview(
-    val period: String,
-    val rentCollected: Double,
-    val expenses: Double,
-    val net: Double,
-)
-
-@Composable
-private fun MonthSummaryRow(
-    label: String,
-    rentCollected: String,
-    expenses: String,
-    net: String,
-    netColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Collected $rentCollected · Spent $expenses",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Text(net, color = netColor, fontWeight = FontWeight.Bold)
-    }
 }
 
 @Composable
