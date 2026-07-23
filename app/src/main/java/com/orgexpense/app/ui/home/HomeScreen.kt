@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.SettingsStore
 import com.orgexpense.app.data.model.AdminAccess
@@ -90,6 +91,7 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = { Text("OrgExpense") },
                 actions = {
                     if (user.isSiteAdmin) {

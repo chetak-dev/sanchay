@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.data.ServiceLocator
 
 private val PaidGreen = Color(0xFF1B873F)
@@ -53,6 +54,7 @@ fun RentRollScreen(orgId: String, navController: NavController) {
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = { Text("Rent roll") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AdminAccess
 import com.orgexpense.app.data.model.AppUser
@@ -46,6 +47,7 @@ fun MembersScreen(user: AppUser, navController: NavController) {
     Scaffold(
         topBar = {
             androidx.compose.material3.TopAppBar(
+                colors = appTopBarColors(),
                 title = { Text("Members") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.ExpenseTransaction
@@ -109,6 +110,7 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = appTopBarColors(),
                 title = { Text(org?.name ?: "Organization") },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
