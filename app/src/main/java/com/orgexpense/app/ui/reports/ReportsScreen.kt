@@ -231,6 +231,14 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
             val otherIncome = summary.credit
             val netPosition =
                 rentCollected + otherIncome - summary.debit - houseRentPaid - elecBillPaid
+            // The final figure is only meaningful once the offline monthly bills
+            // (house rent + electricity) have been recorded for the month.
+            val expensesComplete = houseRentPaid > 0 && elecBillPaid > 0
+            val netColor = when {
+                netPosition > 0 -> CreditGreen
+                netPosition < 0 -> DebitRed
+                else -> MaterialTheme.colorScheme.onSurface
+            }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Monthly report", style = MaterialTheme.typography.titleSmall)
@@ -243,12 +251,21 @@ fun ReportsScreen(user: AppUser, navController: NavController, showBack: Boolean
                         NetRow("Other income", Format.money(otherIncome, currency), CreditGreen)
                     }
                     Spacer(Modifier.height(8.dp))
-                    NetRow(
-                        "Final expenditure",
-                        Format.money(netPosition, currency),
-                        MaterialTheme.colorScheme.onSurface,
-                        bold = true,
-                    )
+                    if (expensesComplete) {
+                        NetRow(
+                            "Final expenditure",
+                            Format.money(netPosition, currency),
+                            netColor,
+                            bold = true,
+                        )
+                    } else {
+                        NetRow(
+                            "Final expenditure",
+                            "Not yet calculated",
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            bold = true,
+                        )
+                    }
                 }
             }
 
