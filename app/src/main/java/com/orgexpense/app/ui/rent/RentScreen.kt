@@ -90,6 +90,31 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
     val collected = remember(txs, period) { RentCalc.collected(txs, period) }
     val outstanding = (expected - collected).coerceAtLeast(0.0)
 
+    // Months the admin may open: past months that still have pending rent, plus
+    // the current and next month. Further future months are hidden (no data yet).
+    val navPeriods = remember(tenants, txs, period) {
+        val current = RentCalc.currentPeriod()
+        val next = RentCalc.shift(current, 1)
+        val months = LinkedHashSet<String>()
+        val earliest = tenants.filter { it.active && it.startPeriod.isNotEmpty() }
+            .minOfOrNull { it.startPeriod }
+        if (earliest != null) {
+            var p: String = earliest
+            var guard = 0
+            while (p <= current && guard < 600) {
+                if (tenants.any { RentCalc.statusFor(it, txs, p) == RentStatus.PENDING }) {
+                    months.add(p)
+                }
+                p = RentCalc.shift(p, 1)
+                guard++
+            }
+        }
+        months.add(current)
+        months.add(next)
+        months.add(period)
+        months.sorted()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -115,17 +140,24 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // Month selector
+            // Month selector — bounded to pending past months, current, and next month.
+            val currentIdx = navPeriods.indexOf(period).let { if (it >= 0) it else navPeriods.lastIndex }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { period = RentCalc.shift(period, -1) }) {
+                IconButton(
+                    enabled = currentIdx > 0,
+                    onClick = { period = navPeriods[currentIdx - 1] },
+                ) {
                     Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
                 }
                 Text(RentCalc.label(period), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { period = RentCalc.shift(period, 1) }) {
+                IconButton(
+                    enabled = currentIdx < navPeriods.lastIndex,
+                    onClick = { period = navPeriods[currentIdx + 1] },
+                ) {
                     Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
                 }
             }
