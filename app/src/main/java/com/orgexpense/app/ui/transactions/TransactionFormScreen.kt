@@ -19,6 +19,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuAnchorType
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,9 @@ import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Date
+
+private val DebitRed = Color(0xFFC62828)
+private val CreditGreen = Color(0xFF1B873F)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,20 +118,58 @@ fun TransactionFormScreen(
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            // 1. Debit / Credit
             Row {
                 FilterChip(
                     selected = type == TransactionType.DEBIT,
                     onClick = { type = TransactionType.DEBIT },
                     label = { Text("Debit (out)") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = DebitRed,
+                        selectedContainerColor = DebitRed,
+                        selectedLabelColor = Color.White,
+                    ),
                 )
                 Spacer(Modifier.width(12.dp))
                 FilterChip(
                     selected = type == TransactionType.CREDIT,
                     onClick = { type = TransactionType.CREDIT },
                     label = { Text("Credit (in)") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        labelColor = CreditGreen,
+                        selectedContainerColor = CreditGreen,
+                        selectedLabelColor = Color.White,
+                    ),
                 )
             }
             Spacer(Modifier.height(16.dp))
+
+            // 2. Date
+            OutlinedTextField(
+                value = Format.date(date),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Date") },
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    TextButton(onClick = { showDatePicker = true }) { Text("Change") }
+                },
+            )
+            Spacer(Modifier.height(16.dp))
+
+            // 3. Expenditure name (required)
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Expenditure name") },
+                singleLine = true,
+                isError = note.isBlank(),
+                supportingText = { if (note.isBlank()) Text("Required") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+
+            // 4. Amount
             OutlinedTextField(
                 value = amount,
                 onValueChange = { input -> amount = input.filter { it.isDigit() || it == '.' } },
@@ -136,6 +179,8 @@ fun TransactionFormScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
+
+            // Category (optional)
             ExposedDropdownMenuBox(
                 expanded = categoryMenu,
                 onExpandedChange = { categoryMenu = it },
@@ -144,7 +189,7 @@ fun TransactionFormScreen(
                     value = categoryName,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Category") },
+                    label = { Text("Category (optional)") },
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryMenu)
                     },
@@ -168,29 +213,11 @@ fun TransactionFormScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note (optional)") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = Format.date(date),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Date") },
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    TextButton(onClick = { showDatePicker = true }) { Text("Change") }
-                },
-            )
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
                     val value = amount.toDoubleOrNull()
-                    if (value == null || value <= 0 || saving) return@Button
+                    if (value == null || value <= 0 || note.isBlank() || saving) return@Button
                     saving = true
                     scope.launch {
                         try {
@@ -212,8 +239,8 @@ fun TransactionFormScreen(
                         }
                     }
                 },
-                enabled = loaded && amount.toDoubleOrNull() != null &&
-                    (amount.toDoubleOrNull() ?: 0.0) > 0 && !saving,
+                enabled = loaded && (amount.toDoubleOrNull() ?: 0.0) > 0 &&
+                    note.isNotBlank() && !saving,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "Saving…" else "Save")
