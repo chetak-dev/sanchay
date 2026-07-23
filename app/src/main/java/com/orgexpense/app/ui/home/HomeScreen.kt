@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +53,7 @@ import com.orgexpense.app.data.model.AdminAccess
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.Organization
 import com.orgexpense.app.ui.Routes
+import com.orgexpense.app.ui.lock.canAuthenticate
 import com.orgexpense.app.ui.theme.ThemeManager
 import com.orgexpense.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.flowOf
@@ -83,6 +85,7 @@ fun HomeScreen(
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("OrgExpense") },
@@ -91,9 +94,6 @@ fun HomeScreen(
                         IconButton(onClick = { navController.navigate(Routes.MEMBERS) }) {
                             Icon(Icons.Filled.Groups, contentDescription = "Members")
                         }
-                    }
-                    IconButton(onClick = { navController.navigate(Routes.SETTINGS) }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                     IconButton(onClick = { showProfile = true }) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = "Profile")
@@ -179,10 +179,13 @@ private fun ProfileDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                val ctx = LocalContext.current
+                val settings = remember { SettingsStore(ctx) }
+
                 Spacer(Modifier.height(16.dp))
                 Text("Theme", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(4.dp))
-                val ctx = LocalContext.current
                 Row {
                     ThemeMode.entries.forEachIndexed { index, mode ->
                         if (index > 0) Spacer(Modifier.width(8.dp))
@@ -190,11 +193,34 @@ private fun ProfileDialog(
                             selected = ThemeManager.mode == mode,
                             onClick = {
                                 ThemeManager.mode = mode
-                                SettingsStore(ctx).themeMode = mode.wire
+                                settings.themeMode = mode.wire
                             },
                             label = { Text(themeLabel(mode)) },
                         )
                     }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                val lockAvailable = remember { canAuthenticate(ctx) }
+                var lockOn by remember { mutableStateOf(settings.biometricLockEnabled) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App lock", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            if (lockAvailable) "Fingerprint / face / PIN to open"
+                            else "Set up a device screen lock first",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = lockOn,
+                        enabled = lockAvailable,
+                        onCheckedChange = {
+                            lockOn = it
+                            settings.biometricLockEnabled = it
+                        },
+                    )
                 }
             }
         },

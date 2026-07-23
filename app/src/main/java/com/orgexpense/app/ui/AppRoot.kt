@@ -20,7 +20,6 @@ import com.orgexpense.app.ui.members.MembersScreen
 import com.orgexpense.app.ui.orgs.OrgDetailScreen
 import com.orgexpense.app.ui.orgs.OrgFormScreen
 import com.orgexpense.app.ui.reports.ReportsScreen
-import com.orgexpense.app.ui.settings.SettingsScreen
 import com.orgexpense.app.ui.rent.RentRollScreen
 import com.orgexpense.app.ui.rent.RentScreen
 import com.orgexpense.app.ui.rent.TenantDetailScreen
@@ -160,9 +159,6 @@ private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit)
         }
         composable(Routes.REPORTS) {
             ReportsScreen(user = user, navController = navController)
-        }
-        composable(Routes.SETTINGS) {
-            SettingsScreen(navController = navController)
         }
     }
 }
