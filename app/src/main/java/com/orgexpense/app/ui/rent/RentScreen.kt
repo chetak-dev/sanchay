@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,9 +73,10 @@ private val PendingRed = Color(0xFFC62828)
 fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
     val scope = rememberCoroutineScope()
 
-    val tenants by remember(orgId) {
+    val tenantsState by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val tenants = tenantsState ?: emptyList()
     val txs by remember(orgId) {
         ServiceLocator.rentPaymentRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -174,7 +176,9 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
 
             Spacer(Modifier.height(8.dp))
 
-            if (tenants.isEmpty()) {
+            if (tenantsState == null) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            } else if (tenants.isEmpty()) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) {
                     Text(
                         if (canManage) "No tenants yet. Tap + to add one."

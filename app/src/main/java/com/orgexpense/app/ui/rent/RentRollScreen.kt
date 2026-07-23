@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,9 +43,10 @@ private val PendingRed = Color(0xFFC62828)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RentRollScreen(orgId: String, navController: NavController) {
-    val tenants by remember(orgId) {
+    val tenantsState by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val tenants = tenantsState ?: emptyList()
     val txs by remember(orgId) {
         ServiceLocator.rentPaymentRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -64,7 +67,11 @@ fun RentRollScreen(orgId: String, navController: NavController) {
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding)) {
+        if (tenantsState == null) {
+            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else Column(Modifier.padding(padding)) {
             // Header row
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(

@@ -1,6 +1,8 @@
 package com.orgexpense.app.ui.members
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,8 +42,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun MembersScreen(user: AppUser, navController: NavController) {
     val scope = rememberCoroutineScope()
-    val users by remember { ServiceLocator.userRepository.watchAllUsers() }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val usersState by remember { ServiceLocator.userRepository.watchAllUsers() }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val users = usersState ?: emptyList()
     val invites by remember { ServiceLocator.userRepository.watchInvites() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val pending = invites.filter { it.isPending }
@@ -64,7 +69,11 @@ fun MembersScreen(user: AppUser, navController: NavController) {
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding)) {
+        if (usersState == null) {
+            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else LazyColumn(Modifier.padding(padding)) {
             item {
                 SectionHeader("People")
             }

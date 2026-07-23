@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -42,9 +43,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun CategoriesScreen(user: AppUser, orgId: String, navController: NavController) {
     val scope = rememberCoroutineScope()
-    val categories by remember(orgId) {
+    val categoriesState by remember(orgId) {
         ServiceLocator.categoryRepository.watch(orgId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val categories = categoriesState ?: emptyList()
 
     var showAdd by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
@@ -67,7 +69,11 @@ fun CategoriesScreen(user: AppUser, orgId: String, navController: NavController)
             }
         },
     ) { padding ->
-        if (categories.isEmpty()) {
+        if (categoriesState == null) {
+            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (categories.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
                 Text(
                     "No categories yet. Tap + to add one.",
