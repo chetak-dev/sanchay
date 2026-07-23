@@ -52,10 +52,12 @@ import com.orgexpense.app.data.SettingsStore
 import com.orgexpense.app.data.model.AdminAccess
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.Organization
+import com.orgexpense.app.data.model.TransactionType
 import com.orgexpense.app.ui.Routes
 import com.orgexpense.app.ui.lock.canAuthenticate
 import com.orgexpense.app.ui.theme.ThemeManager
 import com.orgexpense.app.ui.theme.ThemeMode
+import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -252,8 +254,28 @@ private fun themeLabel(mode: ThemeMode): String = when (mode) {
 
 @Composable
 private fun OrgRow(org: Organization, onClick: () -> Unit) {
+    val txs by remember(org.id) {
+        ServiceLocator.transactionRepository.watch(org.id)
+    }.collectAsStateWithLifecycle(initialValue = null)
     ListItem(
         headlineContent = { Text(org.name) },
+        supportingContent = {
+            val loaded = txs
+            if (loaded == null) {
+                Text("Loading\u2026", style = MaterialTheme.typography.bodySmall)
+            } else {
+                val ledger = loaded.filter { it.monthlyKind == null }
+                val balance =
+                    ledger.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount } -
+                        ledger.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+                Text(
+                    "Balance ${Format.money(balance)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (balance < 0) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         leadingContent = { Icon(Icons.Filled.Apartment, contentDescription = null) },
         trailingContent = {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
