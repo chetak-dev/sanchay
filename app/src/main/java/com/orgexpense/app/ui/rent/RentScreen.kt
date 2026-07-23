@@ -1,0 +1,304 @@
+package com.orgexpense.app.ui.rent
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.orgexpense.app.data.ServiceLocator
+import com.orgexpense.app.data.model.AppUser
+import com.orgexpense.app.data.model.RentPayment
+import com.orgexpense.app.data.model.Tenant
+import com.orgexpense.app.ui.Routes
+import com.orgexpense.app.ui.util.Format
+import kotlinx.coroutines.launch
+import java.util.Date
+
+private val PaidGreen = Color(0xFF1B873F)
+private val PendingRed = Color(0xFFC62828)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
+    val scope = rememberCoroutineScope()
+
+    val org by remember(orgId) {
+        ServiceLocator.organizationRepository.watchById(orgId)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val tenants by remember(orgId) {
+        ServiceLocator.tenantRepository.watch(orgId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val txs by remember(orgId) {
+        ServiceLocator.rentPaymentRepository.watch(orgId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val currency = org?.currencyCode ?: "INR"
+    val canManage = user.managesOrg(orgId)
+    val canRecord = canManage
+
+    var period by remember { mutableStateOf(RentCalc.currentPeriod()) }
+    var showAddTenant by remember { mutableStateOf(false) }
+
+    val expected = remember(tenants, period) { RentCalc.expected(tenants, period) }
+    val collected = remember(txs, period) { RentCalc.collected(txs, period) }
+    val outstanding = (expected - collected).coerceAtLeast(0.0)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Rent") },
+                navigationIcon = {
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { navController.navigate(Routes.rentRoll(orgId)) }) {
+                        Icon(Icons.Filled.GridView, contentDescription = "Rent roll")
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            if (canManage) {
+                FloatingActionButton(onClick = { showAddTenant = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add tenant")
+                }
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            // Month selector
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { period = RentCalc.shift(period, -1) }) {
+                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
+                }
+                Text(RentCalc.label(period), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = { period = RentCalc.shift(period, 1) }) {
+                    Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
+                }
+            }
+
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween) {
+                    Stat("Expected", Format.money(expected, currency), MaterialTheme.colorScheme.onSurface)
+                    Stat("Collected", Format.money(collected, currency), PaidGreen)
+                    Stat("Outstanding", Format.money(outstanding, currency), PendingRed)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            if (tenants.isEmpty()) {
+                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Text(
+                        if (canManage) "No tenants yet. Tap + to add one."
+                        else "No tenants yet.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(tenants, key = { it.id }) { tenant ->
+                        val status = RentCalc.statusFor(tenant, txs, period)
+                        val arrears = RentCalc.arrears(tenant, txs, period)
+                        TenantRow(
+                            tenant = tenant,
+                            currency = currency,
+                            status = status,
+                            arrears = arrears,
+                            canRecord = canRecord && status == RentStatus.PENDING,
+                            onClick = { navController.navigate(Routes.tenantDetail(orgId, tenant.id)) },
+                            onCollect = {
+                                scope.launch {
+                                    ServiceLocator.rentPaymentRepository.add(
+                                        orgId,
+                                        RentPayment(
+                                            id = "",
+                                            tenantId = tenant.id,
+                                            period = period,
+                                            amount = tenant.monthlyRent,
+                                            date = Date(),
+                                            createdBy = user.uid,
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddTenant) {
+        AddTenantDialog(
+            currency = currency,
+            onDismiss = { showAddTenant = false },
+            onAdd = { name, rent, start ->
+                showAddTenant = false
+                scope.launch {
+                    ServiceLocator.tenantRepository.add(orgId, name, rent, start)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(2.dp))
+        Text(value, style = MaterialTheme.typography.titleSmall, color = color, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun TenantRow(
+    tenant: Tenant,
+    currency: String,
+    status: RentStatus,
+    arrears: Double,
+    canRecord: Boolean,
+    onClick: () -> Unit,
+    onCollect: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(tenant.name, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Rent ${Format.money(tenant.monthlyRent, currency)}" +
+                    if (arrears > 0) " · Arrears ${Format.money(arrears, currency)}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (arrears > 0) PendingRed else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        when (status) {
+            RentStatus.PAID -> StatusChip("Paid", PaidGreen)
+            RentStatus.PENDING ->
+                if (canRecord) {
+                    OutlinedButton(onClick = onCollect) { Text("Collect") }
+                } else {
+                    StatusChip("Pending", PendingRed)
+                }
+            RentStatus.NOT_DUE -> StatusChip("Not due", MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(label: String, color: Color) {
+    AssistChip(
+        onClick = {},
+        label = { Text(label) },
+        colors = AssistChipDefaults.assistChipColors(labelColor = color),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddTenantDialog(
+    currency: String,
+    onDismiss: () -> Unit,
+    onAdd: (String, Double, String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var rent by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf(RentCalc.currentPeriod()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New tenant") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = rent,
+                    onValueChange = { input -> rent = input.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Monthly rent ($currency)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Rent starts from", style = MaterialTheme.typography.labelMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { start = RentCalc.shift(start, -1) }) {
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Earlier")
+                    }
+                    Text(RentCalc.label(start), style = MaterialTheme.typography.bodyLarge)
+                    IconButton(onClick = { start = RentCalc.shift(start, 1) }) {
+                        Icon(Icons.Filled.ChevronRight, contentDescription = "Later")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && (rent.toDoubleOrNull() ?: 0.0) > 0,
+                onClick = { onAdd(name.trim(), rent.toDouble(), start) },
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

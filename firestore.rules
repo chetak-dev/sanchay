@@ -1,0 +1,116 @@
+rules_version = '2';
+
+// OrgExpense security rules.
+// Host is identified by email (server-side). Admins are scoped to the specific
+// organizations listed in their profile's adminOrgIds. Only the Host can create
+// or delete organizations, or modify data outside an admin's assigned orgs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function myUid() { return request.auth.uid; }
+    function isHost() {
+      return isSignedIn()
+        && request.auth.token.email == 'chetakkumarpradhan@gmail.com';
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(myUid())).data;
+    }
+    function isAdmin() { return isSignedIn() && !isHost() && userData().role == 'admin'; }
+    function isHostOrAdmin() { return isHost() || isAdmin(); }
+    function myOrgId() { return isHost() ? null : userData().orgId; }
+    function myPerms() { return userData().permissions; }
+
+    match /users/{uid} {
+      allow read: if isSignedIn() && (myUid() == uid || isHostOrAdmin());
+      // Host manages any profile (role assignment).
+      allow write: if isHost();
+      // Users may create/maintain only their own profile, without elevating role.
+      allow create, update: if isSignedIn() && myUid() == uid && selfRoleAllowed();
+
+      function selfRoleAllowed() {
+        return (request.resource.data.role == 'host' && isHost())
+          || request.resource.data.role == 'unassigned';
+      }
+    }
+
+    match /invites/{inviteId} {
+      allow read, write: if isHost();
+      allow read: if isSignedIn()
+        && resource.data.email == request.auth.token.email;
+      allow update: if isSignedIn()
+        && resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'accepted';
+    }
+
+    match /organizations/{orgId} {
+      function amAnyAdminForOrg() {
+        return isAdmin()
+          && ('adminOrgIds' in userData())
+          && (orgId in userData().adminOrgIds);
+      }
+      function amEditAdminForOrg() {
+        return amAnyAdminForOrg() && userData().adminAccess == 'edit';
+      }
+      function canReadThisOrg() {
+        return isHost() || isAdmin() || (myOrgId() == orgId);
+      }
+      function canManageThisOrg() {
+        return isHost() || amEditAdminForOrg();
+      }
+      function isOrgSoftDelete() {
+        return request.resource.data.deleted == true
+          && resource.data.deleted == false;
+      }
+
+      allow read: if isSignedIn() && canReadThisOrg();
+      // Only the Host may create or delete (soft-delete) organizations.
+      allow create: if isHost();
+      allow update: if isSignedIn()
+        && (isHost() || (amEditAdminForOrg() && !isOrgSoftDelete()));
+      allow delete: if false;
+
+      match /categories/{categoryId} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow write: if canManageThisOrg();
+      }
+
+      match /tenants/{tenantId} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow write: if canManageThisOrg();
+      }
+
+      match /rentPayments/{paymentId} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow write: if canManageThisOrg();
+      }
+
+      match /transactions/{txId} {
+        function inMyOrg() { return myOrgId() == orgId; }
+        function isSoftDelete() {
+          return request.resource.data.deleted == true
+            && resource.data.deleted == false;
+        }
+
+        allow read: if isSignedIn() && canReadThisOrg();
+
+        allow create: if isSignedIn() && (
+          canManageThisOrg() || (inMyOrg() && myPerms().create == true)
+        );
+
+        allow update: if isSignedIn() && (
+          canManageThisOrg() ||
+          (inMyOrg() && isSoftDelete() && myPerms().delete == true) ||
+          (inMyOrg() && !isSoftDelete() && myPerms().update == true)
+        );
+
+        allow delete: if false; // soft delete only
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

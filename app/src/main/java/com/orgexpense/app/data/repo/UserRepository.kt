@@ -1,0 +1,191 @@
+package com.orgexpense.app.data.repo
+
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.orgexpense.app.BuildConfig
+import com.orgexpense.app.data.model.AdminAccess
+import com.orgexpense.app.data.model.AppUser
+import com.orgexpense.app.data.model.Invite
+import com.orgexpense.app.data.model.UserPermissions
+import com.orgexpense.app.data.model.UserRole
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+/**
+ * User profiles (`users/{uid}`), first-sign-in role bootstrap (incl. invite
+ * consumption), and Host member management.
+ */
+class UserRepository(
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+) {
+    private val users get() = db.collection("users")
+    private val invites get() = db.collection("invites")
+
+    /** Returns the existing profile, or creates one on first sign-in. */
+    suspend fun loadOrBootstrap(firebaseUser: FirebaseUser): AppUser {
+        val ref = users.document(firebaseUser.uid)
+        val snap = ref.get().await()
+        if (snap.exists()) return AppUser.fromSnapshot(snap)
+
+        val email = (firebaseUser.email ?: "").trim()
+        val displayName = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: email
+
+        var inviteRef: DocumentReference? = null
+        val user: AppUser = when {
+            email.equals(BuildConfig.HOST_EMAIL.trim(), ignoreCase = true) -> AppUser(
+                uid = firebaseUser.uid,
+                email = email,
+                displayName = displayName,
+                role = UserRole.HOST,
+                permissions = UserPermissions.ALL,
+            )
+
+            else -> {
+                inviteRef = findPendingInviteRef(email)
+                val invite = inviteRef?.get()?.await()?.let { Invite.fromSnapshot(it) }
+                if (invite != null) {
+                    AppUser(
+                        uid = firebaseUser.uid,
+                        email = email,
+                        displayName = displayName,
+                        role = invite.role,
+                        adminAccess = invite.adminAccess,
+                        adminOrgIds = invite.adminOrgIds,
+                        orgId = invite.orgId,
+                        permissions = invite.permissions,
+                    )
+                } else {
+                    AppUser(
+                        uid = firebaseUser.uid,
+                        email = email,
+                        displayName = displayName,
+                        role = UserRole.UNASSIGNED,
+                    )
+                }
+            }
+        }
+
+        ref.set(user.toMap() + mapOf("createdAt" to FieldValue.serverTimestamp())).await()
+
+        if (inviteRef != null && user.role != UserRole.UNASSIGNED) {
+            inviteRef.update("status", "accepted", "acceptedUid", user.uid).await()
+        }
+        return user
+    }
+
+    private suspend fun findPendingInviteRef(email: String): DocumentReference? {
+        val query = invites
+            .whereEqualTo("email", email.lowercase())
+            .whereEqualTo("status", "pending")
+            .limit(1)
+            .get()
+            .await()
+        return query.documents.firstOrNull()?.reference
+    }
+
+    fun watch(uid: String): Flow<AppUser?> = callbackFlow {
+        val reg = users.document(uid).addSnapshotListener { snap, _ ->
+            trySend(if (snap != null && snap.exists()) AppUser.fromSnapshot(snap) else null)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    // --- Member management (Host) --------------------------------------------
+
+    fun watchAllUsers(): Flow<List<AppUser>> = callbackFlow {
+        val reg = users.addSnapshotListener { snap, _ ->
+            val list = snap?.documents?.map { AppUser.fromSnapshot(it) }
+                ?.sortedBy { it.displayName.lowercase() }
+                ?: emptyList()
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun assignAdmin(uid: String, access: AdminAccess, orgIds: List<String>) {
+        users.document(uid).update(
+            mapOf(
+                "role" to UserRole.ADMIN.wire,
+                "adminAccess" to access.wire,
+                "adminOrgIds" to orgIds,
+                "orgId" to null,
+                "permissions" to UserPermissions.NONE.toMap(),
+                "disabled" to false,
+            )
+        ).await()
+    }
+
+    suspend fun assignUser(uid: String, orgId: String, perms: UserPermissions) {
+        users.document(uid).update(
+            mapOf(
+                "role" to UserRole.USER.wire,
+                "adminAccess" to null,
+                "adminOrgIds" to emptyList<String>(),
+                "orgId" to orgId,
+                "permissions" to perms.toMap(),
+                "disabled" to false,
+            )
+        ).await()
+    }
+
+    suspend fun setUnassigned(uid: String) {
+        users.document(uid).update(
+            mapOf(
+                "role" to UserRole.UNASSIGNED.wire,
+                "adminAccess" to null,
+                "adminOrgIds" to emptyList<String>(),
+                "orgId" to null,
+                "permissions" to UserPermissions.NONE.toMap(),
+            )
+        ).await()
+    }
+
+    suspend fun setDisabled(uid: String, disabled: Boolean) {
+        users.document(uid).update("disabled", disabled).await()
+    }
+
+    // --- Invites (Host) ------------------------------------------------------
+
+    fun watchInvites(): Flow<List<Invite>> = callbackFlow {
+        val reg = invites.addSnapshotListener { snap, _ ->
+            val list = snap?.documents?.map { Invite.fromSnapshot(it) }
+                ?.sortedBy { it.email }
+                ?: emptyList()
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun createInvite(
+        email: String,
+        role: UserRole,
+        adminAccess: AdminAccess?,
+        adminOrgIds: List<String> = emptyList(),
+        orgId: String?,
+        permissions: UserPermissions,
+        createdBy: String,
+    ) {
+        val normalized = email.trim().lowercase()
+        invites.document(normalized).set(
+            mapOf(
+                "email" to normalized,
+                "role" to role.wire,
+                "adminAccess" to adminAccess?.wire,
+                "adminOrgIds" to adminOrgIds,
+                "orgId" to orgId,
+                "permissions" to permissions.toMap(),
+                "status" to "pending",
+                "createdBy" to createdBy,
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+        ).await()
+    }
+
+    suspend fun deleteInvite(inviteId: String) {
+        invites.document(inviteId).delete().await()
+    }
+}
