@@ -13,15 +13,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,12 +51,10 @@ fun MemberEditScreen(uid: String, navController: NavController) {
     var email by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(UserRole.UNASSIGNED) }
     var access by remember { mutableStateOf(AdminAccess.VIEW) }
-    var orgId by remember { mutableStateOf<String?>(null) }
-    var perms by remember { mutableStateOf(UserPermissions.NONE) }
+    var orgAccess by remember { mutableStateOf<Map<String, UserPermissions>>(emptyMap()) }
     var disabled by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var orgMenu by remember { mutableStateOf(false) }
     var adminOrgIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(uid) {
@@ -70,15 +63,12 @@ fun MemberEditScreen(uid: String, navController: NavController) {
             email = u.email
             role = u.role
             access = u.adminAccess ?: AdminAccess.VIEW
-            orgId = u.orgId
-            perms = u.permissions
+            orgAccess = u.orgAccess
             disabled = u.disabled
             adminOrgIds = u.adminOrgIds.toSet()
         }
         loaded = true
     }
-
-    val orgName = orgs.firstOrNull { it.id == orgId }?.name ?: "Select organization"
 
     Scaffold(
         topBar = {
@@ -142,35 +132,7 @@ fun MemberEditScreen(uid: String, navController: NavController) {
 
             if (role == UserRole.USER) {
                 Spacer(Modifier.height(16.dp))
-                ExposedDropdownMenuBox(expanded = orgMenu, onExpandedChange = { orgMenu = it }) {
-                    OutlinedTextField(
-                        value = orgName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Organization") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgMenu)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                    )
-                    ExposedDropdownMenu(
-                        expanded = orgMenu,
-                        onDismissRequest = { orgMenu = false },
-                    ) {
-                        orgs.forEach { org ->
-                            DropdownMenuItem(
-                                text = { Text(org.name) },
-                                onClick = { orgId = org.id; orgMenu = false },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                PermRow("Can create", perms.create) { perms = perms.copy(create = it) }
-                PermRow("Can update", perms.update) { perms = perms.copy(update = it) }
-                PermRow("Can delete", perms.delete) { perms = perms.copy(delete = it) }
+                OrgAccessEditor(orgs = orgs, access = orgAccess, onChange = { orgAccess = it })
             }
 
             Spacer(Modifier.height(16.dp))
@@ -180,7 +142,7 @@ fun MemberEditScreen(uid: String, navController: NavController) {
             Button(
                 onClick = {
                     if (saving) return@Button
-                    if (role == UserRole.USER && orgId == null) return@Button
+                    if (role == UserRole.USER && orgAccess.isEmpty()) return@Button
                     if (role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()) return@Button
                     saving = true
                     scope.launch {
@@ -188,7 +150,7 @@ fun MemberEditScreen(uid: String, navController: NavController) {
                             val repo = ServiceLocator.userRepository
                             when (role) {
                                 UserRole.ORG_ADMIN -> repo.assignAdmin(uid, access, adminOrgIds.toList())
-                                UserRole.USER -> repo.assignUser(uid, orgId!!, perms)
+                                UserRole.USER -> repo.assignUser(uid, orgAccess)
                                 else -> repo.setUnassigned(uid)
                             }
                             repo.setDisabled(uid, disabled)
@@ -199,7 +161,7 @@ fun MemberEditScreen(uid: String, navController: NavController) {
                     }
                 },
                 enabled = loaded && !saving &&
-                    !(role == UserRole.USER && orgId == null) &&
+                    !(role == UserRole.USER && orgAccess.isEmpty()) &&
                     !(role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             ) {

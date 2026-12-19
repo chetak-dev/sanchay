@@ -9,27 +9,45 @@ service cloud.firestore {
 
     function isSignedIn() { return request.auth != null; }
     function myUid() { return request.auth.uid; }
+    // The original Site Admin; can never be changed or removed by other Site Admins.
+    function isPrimaryHost() {
+      return isSignedIn() && request.auth.token.email == 'chetakkumarpradhan@gmail.com';
+    }
+    // Other Site Admins have role 'host' on their profile (given by a Site Admin).
     function isHost() {
-      return isSignedIn()
-        && request.auth.token.email == 'chetakkumarpradhan@gmail.com';
+      return isPrimaryHost() || (isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(myUid()))
+        && userData().role == 'host'
+        && userData().get('disabled', false) == false
+        && notExpired());
     }
 
     function userData() {
       return get(/databases/$(database)/documents/users/$(myUid())).data;
     }
-    function isAdmin() { return isSignedIn() && !isHost() && userData().role == 'admin'; }
+    // Temporary access: profiles may carry `accessUntil`; after it, the account has no access.
+    function notExpired() {
+      return userData().get('accessUntil', null) == null || request.time < userData().accessUntil;
+    }
+    function isAdmin() { return isSignedIn() && !isHost() && userData().role == 'admin' && notExpired(); }
     function isHostOrAdmin() { return isHost() || isAdmin(); }
-    function myOrgId() { return isHost() ? null : userData().orgId; }
-    function myPerms() { return userData().permissions; }
+    // Auditors are view-only Org Admins limited to the organizations in adminOrgIds.
+    function isAuditor() { return isAdmin() && userData().adminAccess == 'audit'; }
 
     match /users/{uid} {
-      allow read: if isSignedIn() && (myUid() == uid || isHostOrAdmin());
-      // Host manages any profile (role assignment).
-      allow write: if isHost();
-      // Users may create their own profile: either unassigned, or matching a
-      // member authorization the Site Admin created for their email.
-      allow create, update: if isSignedIn() && myUid() == uid
-        && (selfRoleAllowed() || matchesMemberAuth());
+      allow read: if isSignedIn() && (myUid() == uid || isHost() || (isAdmin() && !isAuditor()));
+      // Site Admins manage any profile, except that only the primary Site Admin may touch their own.
+      allow write: if isHost() && (isPrimaryHost() || !touchesPrimary());
+      function touchesPrimary() {
+        return (resource != null && resource.data.get('email', '') == 'chetakkumarpradhan@gmail.com')
+          || (request.resource != null && request.resource.data.get('email', '') == 'chetakkumarpradhan@gmail.com');
+      }
+      // Users may only CREATE their own profile (first sign-in): either unassigned, or an exact copy of
+      // the member authorization the Site Admin created. They can never edit it afterwards (that would let
+      // a disabled or reduced account copy its old invite back).
+      allow create: if isSignedIn() && myUid() == uid
+        && (selfRoleAllowed() || matchesMemberAuth())
+        && request.resource.data.get('disabled', false) == false;
 
       function selfRoleAllowed() {
         return (request.resource.data.role == 'host' && isHost())
@@ -44,7 +62,9 @@ service cloud.firestore {
           && get(path).data.orgId == request.resource.data.orgId
           && get(path).data.adminAccess == request.resource.data.adminAccess
           && get(path).data.adminOrgIds == request.resource.data.adminOrgIds
-          && get(path).data.permissions == request.resource.data.permissions;
+          && get(path).data.permissions == request.resource.data.permissions
+          && get(path).data.get('orgAccess', {}) == request.resource.data.get('orgAccess', {})
+          && get(path).data.get('accessUntil', null) == request.resource.data.get('accessUntil', null);
       }
     }
 
@@ -67,7 +87,21 @@ service cloud.firestore {
         return amAnyAdminForOrg() && userData().adminAccess == 'edit';
       }
       function canReadThisOrg() {
-        return isHost() || isAdmin() || (myOrgId() == orgId);
+        return isHost() || (isAdmin() && (!isAuditor() || orgId in userData().get('adminOrgIds', []))) || inMyOrgs();
+      }
+      // Regular users may belong to several orgs (`orgAccess` map: orgId -> perms).
+      // Profiles from before multi-org support only carry `orgId` + `permissions`.
+      function inMyOrgs() {
+        return !isHost()
+          && userData().role == 'user'
+          && notExpired()
+          && (orgId in userData().get('orgAccess', {})
+            || userData().get('orgId', null) == orgId);
+      }
+      function permsHere() {
+        return orgId in userData().get('orgAccess', {})
+          ? userData().orgAccess[orgId]
+          : userData().get('permissions', {});
       }
       function canManageThisOrg() {
         return isHost() || amEditAdminForOrg();
@@ -76,50 +110,253 @@ service cloud.firestore {
         return request.resource.data.deleted == true
           && resource.data.deleted == false;
       }
+      // Updates and soft deletes move the totals too, so any ledger permission counts.
+      function mayWriteLedger() {
+        return canManageThisOrg()
+          || (inMyOrgs() && (permsHere().get('create', false) == true
+            || permsHere().get('update', false) == true
+            || permsHere().get('delete', false) == true));
+      }
 
       allow read: if isSignedIn() && canReadThisOrg();
-      // Only the Host may create or delete (soft-delete) organizations.
+      // Only the Host may create or delete (soft-delete) organizations, or turn the two-person check on/off.
+      // Running totals are kept by managers only (members' entries are folded in when a manager opens the org).
       allow create: if isHost();
-      allow update: if isSignedIn()
-        && (isHost() || (amEditAdminForOrg() && !isOrgSoftDelete()));
+      allow update: if isSignedIn() && (
+        isHost()
+        || (amEditAdminForOrg() && !isOrgSoftDelete()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['twoPerson']))
+      );
       allow delete: if false;
 
-      match /categories/{categoryId} {
-        allow read: if isSignedIn() && canReadThisOrg();
-        allow write: if canManageThisOrg();
+      // Devotees and rent are for admins only (members only see the cashbook).
+      function canSeeRent() {
+        return isHost() || (isAdmin() && (!isAuditor() || orgId in userData().get('adminOrgIds', [])));
+      }
+      // The name written into history must be the writer's own profile name.
+      function ownName(n) {
+        return n == userData().get('displayName', '') || n == userData().get('email', '');
+      }
+
+      function orgData() { return get(/databases/$(database)/documents/organizations/$(orgId)).data; }
+      // Two-person check: when on, closing/reopening a month and restoring a devotee need a request
+      // by another manager, marked done in the same write.
+      function twoPersonOn() { return orgData().get('twoPerson', false) == true; }
+      function secondOk(rid) {
+        let path = /databases/$(database)/documents/organizations/$(orgId)/requests/$(rid);
+        return exists(path)
+          && get(path).data.status == 'pending'
+          && get(path).data.by != myUid()
+          && getAfter(path).data.status == 'done'
+          && getAfter(path).data.doneBy == myUid();
       }
 
       match /tenants/{tenantId} {
+        function isRestore() {
+          return resource.data.get('active', true) == false && request.resource.data.get('active', false) == true;
+        }
+        allow read: if isSignedIn() && canSeeRent();
+        allow create: if canManageThisOrg();
+        allow update: if canManageThisOrg()
+          && (!isRestore() || !twoPersonOn() || secondOk('restore_' + tenantId));
+        // Soft delete only (deleted: true), so tenant and payment history is kept.
+        allow delete: if false;
+      }
+
+      match /requests/{rid} {
         allow read: if isSignedIn() && canReadThisOrg();
-        allow write: if canManageThisOrg();
+        allow create: if canManageThisOrg() && request.resource.data.by == myUid()
+          && request.resource.data.status == 'pending';
+        allow update: if canManageThisOrg() && (
+          // a second manager approves or rejects
+          (resource.data.status == 'pending' && resource.data.by != myUid()
+            && request.resource.data.status in ['done', 'rejected'] && request.resource.data.doneBy == myUid()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneBy', 'doneByName', 'doneAt']))
+          // the requester cancels
+          || (resource.data.status == 'pending' && resource.data.by == myUid() && request.resource.data.status == 'cancelled')
+          // asking again after an earlier request finished
+          || (resource.data.status != 'pending' && request.resource.data.status == 'pending' && request.resource.data.by == myUid())
+        );
+        allow delete: if false;
       }
 
       match /rentPayments/{paymentId} {
+        function lockedMonth(p) {
+          return p != null
+            && exists(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p))
+            && get(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p)).data.locked == true;
+        }
+        allow read: if isSignedIn() && canSeeRent();
+        // A finalised month is read-only: existing payments in it can't be edited or
+        // removed. New (late) rent for a closed month may still be recorded.
+        allow create: if canManageThisOrg();
+        allow update: if canManageThisOrg()
+          && !lockedMonth(request.resource.data.period)
+          && !lockedMonth(resource.data.period);
+        // A receipt number may be stamped once, even on a payment in a closed month.
+        allow update: if canManageThisOrg()
+          && resource.data.get('receiptNo', null) == null
+          && request.resource.data.receiptNo is string
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receiptNo']);
+        allow delete: if canManageThisOrg() && !lockedMonth(resource.data.period)
+          && existsAfter(/databases/$(database)/documents/organizations/$(orgId)/deletedRentPayments/$(paymentId));
+      }
+
+      // Removed rent payments are kept here forever (never erased); restoring only stamps restoredAt.
+      match /deletedRentPayments/{paymentId} {
+        allow read: if isSignedIn() && canSeeRent();
+        allow create: if canManageThisOrg() && request.resource.data.deletedBy == myUid();
+        allow update: if canManageThisOrg()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['restoredAt', 'restoredBy']);
+        allow delete: if false;
+      }
+
+      // Entry categories, kept per organization by its managers. Removed ones stay (deleted: true) for old entries.
+      match /categories/{categoryId} {
         allow read: if isSignedIn() && canReadThisOrg();
-        allow write: if canManageThisOrg();
+        allow create, update: if canManageThisOrg() && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
+        allow delete: if false;
+      }
+
+      // Append-only change history for entries and rent payments.
+      match /history/{historyId} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow create: if isSignedIn() && request.resource.data.by == myUid() && ownName(request.resource.data.byName)
+          && (mayWriteLedger() || canManageThisOrg());
+        allow update, delete: if false;
+      }
+
+      // Per-month report locks (doc id is the `YYYY-MM` period). While locked, a
+      // month's monthly figures can't be edited (enforced for transactions below).
+      match /reportLocks/{period} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow write: if canManageThisOrg()
+          && (!twoPersonOn() || secondOk('lock_' + period + '_' + (request.resource.data.locked == true ? 'close' : 'reopen')));
+      }
+
+      // Per-month total-rent override. Editable by managers unless the month is locked.
+      match /reportOverrides/{period} {
+        allow read: if isSignedIn() && canReadThisOrg();
+        allow write: if canManageThisOrg()
+          && !(exists(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(period))
+            && get(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(period)).data.locked == true);
       }
 
       match /transactions/{txId} {
-        function inMyOrg() { return myOrgId() == orgId; }
+        function userCan(action) {
+          return inMyOrgs() && permsHere().get(action, false) == true;
+        }
         function isSoftDelete() {
           return request.resource.data.deleted == true
             && resource.data.deleted == false;
         }
+        function isPeriodLocked(p) {
+          return p != null
+            && exists(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p))
+            && get(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p)).data.locked == true;
+        }
+        // `YYYY-MM` for a ledger entry, whose month comes from its date.
+        function periodOfDate(d) {
+          return string(d.year()) + '-'
+            + (d.month() < 10 ? '0' + string(d.month()) : string(d.month()));
+        }
+        // Denies writing into a finalised month: either the explicit `period` of a
+        // monthly report expense, or the month a ledger entry's date falls in.
+        // Field presence is tested first; reading an absent key aborts evaluation.
+        function intoLockedPeriod() {
+          return ('period' in request.resource.data
+              && isPeriodLocked(request.resource.data.period))
+            || ('date' in request.resource.data
+              && request.resource.data.date != null
+              && isPeriodLocked(periodOfDate(request.resource.data.date)));
+        }
+        // Denies moving or soft-deleting an entry that already sits in a locked month.
+        function outOfLockedPeriod() {
+          return 'date' in resource.data
+            && resource.data.date != null
+            && isPeriodLocked(periodOfDate(resource.data.date));
+        }
+        // Members' entries above the org's approvalLimit must wait (pending) for a manager.
+        function withinLimitOrPending() {
+          let lim = orgData().get('approvalLimit', 0);
+          return lim == 0 || request.resource.data.amount <= lim || request.resource.data.get('pending', false) == true;
+        }
+        function selfApproves() {
+          return resource.data.get('pending', false) == true && request.resource.data.get('pending', false) != true;
+        }
+        // Only managers can mark an entry as verified; a member's new or edited entry must say verified: false
+        // (older app versions that don't know about verification can't slip entries past it).
+        function notSelfVerified() {
+          return request.resource.data.get('verified', true) == false;
+        }
 
         allow read: if isSignedIn() && canReadThisOrg();
 
-        allow create: if isSignedIn() && (
-          canManageThisOrg() || (inMyOrg() && myPerms().create == true)
+        allow create: if isSignedIn() && !intoLockedPeriod() && (
+          canManageThisOrg() || (userCan('create') && withinLimitOrPending() && notSelfVerified()
+            && request.resource.data.createdBy == myUid())
         );
 
-        allow update: if isSignedIn() && (
-          canManageThisOrg() ||
-          (inMyOrg() && isSoftDelete() && myPerms().delete == true) ||
-          (inMyOrg() && !isSoftDelete() && myPerms().update == true)
-        );
+        allow update: if isSignedIn()
+          && !intoLockedPeriod()
+          && !outOfLockedPeriod()
+          && (
+            canManageThisOrg() ||
+            (isSoftDelete() && userCan('delete')) ||
+            (!isSoftDelete() && userCan('update') && withinLimitOrPending() && !selfApproves() && notSelfVerified())
+          );
 
         allow delete: if false; // soft delete only
       }
+    }
+
+    // Rent receipt numbers per calendar year (SAN-2026-0042); can only count up by one.
+    match /receiptCounters/{year} {
+      function canIssue() { return isHost() || (isAdmin() && userData().adminAccess == 'edit'); }
+      allow read: if canIssue();
+      allow create: if canIssue() && request.resource.data.n == 1;
+      allow update: if canIssue() && request.resource.data.n == resource.data.n + 1;
+      allow delete: if false;
+    }
+
+    // "Last active" per person: each user stamps only their own record; the Site Admin reads them.
+    match /presence/{uid} {
+      allow read: if isHost();
+      allow write: if isSignedIn() && myUid() == uid
+        && request.resource.data.keys().hasOnly(['at', 'name', 'email'])
+        && request.resource.data.at == request.time;
+    }
+
+    // Who gave or removed whose access (append-only, Site Admin).
+    match /auditLog/{id} {
+      allow read: if isHost();
+      allow create: if isHost() && request.resource.data.by == myUid();
+      allow update, delete: if false;
+    }
+
+    // Site Admin settings, e.g. who gets the monthly summary email.
+    match /settings/{id} {
+      allow read, write: if isHost();
+    }
+
+    // An Org Admin (edit) asks the Site Admin to remove an organization; only the Site Admin decides.
+    match /orgRemovals/{orgId} {
+      function editsOrg() {
+        return isAdmin() && userData().adminAccess == 'edit' && orgId in userData().get('adminOrgIds', []);
+      }
+      allow read: if isHost() || editsOrg();
+      allow create: if editsOrg() && request.resource.data.by == myUid() && request.resource.data.status == 'pending';
+      allow update: if isHost()
+        || (editsOrg() && request.resource.data.by == myUid()
+          && (request.resource.data.status == 'pending' || (resource.data.by == myUid() && request.resource.data.status == 'cancelled')));
+      allow delete: if false;
+    }
+
+    // Written only by the automatic backup script (server access); the Site Admin can read its status.
+    match /meta/{docId=**} {
+      allow read: if isHost();
+      allow write: if false;
     }
 
     match /{document=**} {

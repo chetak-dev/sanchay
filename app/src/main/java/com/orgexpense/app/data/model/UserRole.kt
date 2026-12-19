@@ -5,7 +5,7 @@ package com.orgexpense.app.data.model
  *
  * - [SITE_ADMIN]: exactly one per app (matched by email). Full access.
  * - [ORG_ADMIN]: assigned by the Site Admin; see [AdminAccess] for view/edit level.
- * - [USER]: belongs to a single organization; see [UserPermissions].
+ * - [USER]: member of one or more organizations, with [UserPermissions] per organization.
  * - [UNASSIGNED]: signed in but not yet granted any access.
  *
  * Wire values are intentionally kept as "host"/"admin" to preserve existing
@@ -34,7 +34,7 @@ enum class AdminAccess(val wire: String) {
     }
 }
 
-/** CRUD permissions for a [UserRole.USER] within their organization. */
+/** CRUD permissions for a [UserRole.USER] within one organization. */
 data class UserPermissions(
     val create: Boolean = false,
     val update: Boolean = false,
@@ -59,5 +59,25 @@ data class UserPermissions(
                 delete = map["delete"] == true,
             )
         }
+
+        /**
+         * Reads the `orgAccess` map (orgId -> permissions). Profiles written before
+         * multi-org support only have a single `orgId` + `permissions`.
+         */
+        @Suppress("UNCHECKED_CAST")
+        fun parseOrgAccess(
+            raw: Any?,
+            legacyOrgId: String?,
+            legacyPerms: UserPermissions,
+        ): Map<String, UserPermissions> {
+            val map = raw as? Map<String, Any?>
+            if (!map.isNullOrEmpty()) {
+                return map.mapValues { (_, v) -> fromMap(v as? Map<String, Any?>) }
+            }
+            return if (legacyOrgId != null) mapOf(legacyOrgId to legacyPerms) else emptyMap()
+        }
+
+        fun orgAccessToWire(access: Map<String, UserPermissions>): Map<String, Any> =
+            access.mapValues { (_, p) -> p.toMap() }
     }
 }

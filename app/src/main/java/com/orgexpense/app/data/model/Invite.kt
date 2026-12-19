@@ -18,6 +18,7 @@ data class Invite(
     val adminOrgIds: List<String> = emptyList(),
     val orgId: String? = null,
     val permissions: UserPermissions = UserPermissions.NONE,
+    val orgAccess: Map<String, UserPermissions> = emptyMap(),
 ) {
     val isPending: Boolean get() = status == "pending"
 
@@ -27,14 +28,19 @@ data class Invite(
             val perms = doc.get("permissions") as? Map<String, Any?>
             @Suppress("UNCHECKED_CAST")
             val orgIds = doc.get("adminOrgIds") as? List<String> ?: emptyList()
+            val orgId = doc.getString("orgId")
+            val permissions = UserPermissions.fromMap(perms)
             return Invite(
                 id = doc.id,
                 email = doc.getString("email") ?: "",
                 role = UserRole.fromWire(doc.getString("role")),
                 adminAccess = AdminAccess.fromWire(doc.getString("adminAccess")),
                 adminOrgIds = orgIds,
-                orgId = doc.getString("orgId"),
-                permissions = UserPermissions.fromMap(perms),
+                orgId = orgId,
+                permissions = permissions,
+                orgAccess = UserPermissions.parseOrgAccess(
+                    doc.get("orgAccess"), orgId, permissions,
+                ),
                 status = doc.getString("status") ?: "pending",
                 createdBy = doc.getString("createdBy") ?: "",
             )

@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.orgexpense.org_expense.next",
+    "sha256_cert_fingerprints": ["5C:D2:B6:F2:47:D9:AD:A8:A4:AA:92:29:F6:38:C1:20:BE:8B:35:80:25:6D:81:8F:FD:7E:D6:15:86:55:07:14"]
+  }
+}]

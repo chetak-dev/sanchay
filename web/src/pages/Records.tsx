@@ -1,0 +1,473 @@
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import { addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
+import {
+  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort,
+  periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
+} from '../model';
+import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI } from '../ui';
+import { useLatestScope, whoOf, type Scope } from '../App';
+import { HistoryList } from '../History';
+
+type UIApi = ReturnType<typeof useUI>;
+type Range = 'month' | '6m' | '12m' | 'all';
+const RANGES: [Range, string][] = [['month', 'Month'], ['6m', '6 months'], ['12m', '12 months'], ['all', 'All']];
+export const openRecord = (ui: UIApi, s: Scope, t?: Tx, type: TxType = 'debit', bal?: number) => t
+  ? ui.open(<EntryView s={s} tx={t} bal={bal} />)
+  : ui.open(<RecordEditor s={s} initialType={type} />);
+
+/** Entry icon: wallet with arrow in (cash in, green) or arrow out (cash out, red). */
+const TypeIcon = ({ t }: { t: Tx }) => (
+  <span className={`ico tico ${t.type === 'credit' ? 'in' : 'out'}`} title={t.type === 'credit' ? 'Cash in' : 'Cash out'}>
+    <Icon n={t.type === 'credit' ? 'cin' : 'cout'} s={20} /></span>);
+/** Status label: amber "To verify" until a manager checks a member's entry; nothing for verified ones. */
+export const VerifyTag = ({ t }: { t: Tx }) => needsVerify(t) ? <span className="vtag" title="Not verified by an admin yet">To verify</span> : null;
+export const catNameOf = (s: Scope, id: string | null) => (id && s.cats.find(c => c.id === id)?.name) || '';
+
+export const openVerify = (ui: UIApi, s: Scope, period?: string) => ui.open(<VerifySheet s={s} period={period} />);
+
+/** Managers tick member entries as checked (all ticked to start). Unticked ones simply stay unverified. */
+function VerifySheet({ s: initial, period }: { s: Scope; period?: string }) {
+  const ui = useUI();
+  const s = useLatestScope(initial);
+  const list = (s.txs ?? []).filter(t => needsVerify(t) && (!period || periodOf(t.date) === period)).sort((a, b) => a.date.getTime() - b.date.getTime());
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const picked = list.filter(t => !off.has(t.id));
+  const locked = (t: Tx) => s.locks.has(periodOf(t.date));
+  const toggle = (id: string) => setOff(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const verify = async () => {
+    const ok = picked.filter(t => !locked(t));
+    if (!ok.length) return;
+    if (!await ui.confirm({ title: `Verify ${ok.length} entr${ok.length > 1 ? 'ies' : 'y'}?`, action: 'Verify', tone: 'g',
+      message: <>You confirm these entries are correct. Balances don't change.{list.length - ok.length > 0 && <> {list.length - ok.length} unticked entr{list.length - ok.length > 1 ? 'ies stay' : 'y stays'} unverified.</>}</> })) return;
+    setBusy(true);
+    const done = await ui.run(() => verifyTxs(s.org.id, ok, whoOf(s)), `${ok.length} verified`);
+    setBusy(false);
+    if (done) { setOff(new Set()); if (ok.length === list.length) ui.close(); }
+  };
+  return (<>
+    <SheetBar title="Verify entries" sub={`${s.org.name}${period ? ' · ' + periodLabel(period) : ''}`} onClose={ui.close} />
+    <div className="sh-body">
+      {!list.length ? <Empty icon="check" title="Everything is verified" text="Entries added by members appear here until an admin checks them." /> : <>
+        <div className="row between mb10"><span className="faint small">{picked.length} of {list.length} ticked</span>
+          <span><button className="link-btn" onClick={() => setOff(new Set())}>Tick all</button>
+            <button className="link-btn" onClick={() => setOff(new Set(list.map(t => t.id)))}>Untick all</button></span></div>
+        {list.map(t => <label key={t.id} className={`vrow ${off.has(t.id) ? '' : 'on'}`}>
+          <input type="checkbox" checked={!off.has(t.id)} disabled={locked(t)} onChange={() => toggle(t.id)} />
+          <span className="grow"><span className="t ell">{t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out')}</span>
+            <span className="s">{dayLabel(t.date)}{catNameOf(s, t.categoryId) ? ` · ${catNameOf(s, t.categoryId)}` : ''}{locked(t) ? ' · month closed' : ''}</span></span>
+          <b className={`num ${t.type === 'credit' ? 'in' : 'out'}`}>{t.type === 'credit' ? '+' : '\u2212'}{money(t.amount)}</b>
+        </label>)}
+      </>}
+    </div>
+    {list.length > 0 && <div className="sh-acts one sticky"><button className="btn g" disabled={busy || !picked.length} onClick={() => void verify()}>
+      <Icon n="check" s={16} />Verify {picked.length} selected</button></div>}
+  </>);
+}
+
+export function RecordRow({ t, org, onClick, bal }: { t: Tx; org: string; onClick: () => void; bal?: number }) {
+  const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
+  return (<button className="rec" onClick={onClick}>
+    <TypeIcon t={t} />
+    <span className="grow"><span className="t tl"><span className="ell">{label}</span><VerifyTag t={t} /></span><span className="s ell">{org} · {timeLabel(t.date)}</span></span>
+    <span className={`a num ${t.type === 'credit' ? 'in' : 'out'}`}>{t.type === 'credit' ? '' : '\u2212'}{money(t.amount)}
+      <small>{bal !== undefined ? `Bal ${smoney(bal)}` : dayLabel(t.date)}</small></span>
+  </button>);
+}
+
+export default function Records({ s }: { s: Scope }) {
+  const ui = useUI();
+  const cur = currentPeriod();
+  const [month, setMonth] = useState(cur);
+  const [range, setRange] = useState<Range>('month');
+  const [filter, setFilter] = useState<'all' | TxType>('all');
+  const [q, setQ] = useState('');
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
+  const [dir, setDir] = useState(0);
+  const [showAdv, setShowAdv] = useState(false);
+  const [adv, setAdv] = useState({ min: '', max: '', from: '', to: '', by: '', cat: '', status: '' });
+  // Names for "Entered by": admins can read the member list; members only see themselves.
+  const people = useUsers(s.admin && s.user.adminAccess !== 'audit');
+  const names = useMemo(() => {
+    const m = new Map<string, string>([[s.user.uid, 'Me']]);
+    (people.data ?? []).forEach(u => { if (u.uid !== s.user.uid) m.set(u.uid, u.displayName || u.email); });
+    return m;
+  }, [people.data, s.user.uid]);
+  const advCount = Object.values(adv).filter(Boolean).length;
+  const ledger = useMemo(() => ledgerOnly(s.txs ?? []), [s.txs]);
+  // Members see their own entries awaiting approval; managers see everyone's.
+  const waiting = useMemo(() => (s.txs ?? []).filter(t => t.pending && !t.deleted && (s.manages || t.createdBy === s.user.uid)), [s.txs, s.manages, s.user.uid]);
+  const first = useMemo(() => ledger.reduce((m, t) => (periodOf(t.date) < m ? periodOf(t.date) : m), cur), [ledger, cur]);
+  const toVerify = useMemo(() => (s.txs ?? []).filter(needsVerify).length, [s.txs]);
+
+  const searching = !!q.trim() || advCount > 0;
+  // A search or filter always looks through every month.
+  const multi = (s.admin && range !== 'month') || searching;
+  const from = searching || (multi && range === 'all') ? first : !multi ? month : [first, shift(cur, range === '6m' ? -5 : -11)].sort()[1];
+  const to = multi ? cur : month;
+  const view = useMemo(() => {
+    const start = periodStart(from);
+    const opening = ledger.filter(t => t.date < start).reduce((a, t) => a + (t.type === 'credit' ? t.amount : -t.amount), 0);
+    const inMonth = ledger.filter(t => { const p = periodOf(t.date); return p >= from && p <= to; }).sort((a, b) => a.date.getTime() - b.date.getTime());
+    let run = opening;
+    const rows = inMonth.map(t => ({ t, bal: (run += t.type === 'credit' ? t.amount : -t.amount) }));
+    const needle = q.trim().toLowerCase();
+    const min = parseFloat(adv.min), max = parseFloat(adv.max);
+    const match = (t: Tx) => (filter === 'all' || t.type === filter) && (!needle || t.note.toLowerCase().includes(needle))
+      && (!(min >= 0) || t.amount >= min) && (!(max >= 0) || t.amount <= max)
+      && (!adv.from || isoDate(t.date) >= adv.from) && (!adv.to || isoDate(t.date) <= adv.to) && (!adv.by || t.createdBy === adv.by)
+      && (!adv.cat || (adv.cat === '-' ? !t.categoryId : t.categoryId === adv.cat))
+      && (!adv.status || (adv.status === 'todo' ? needsVerify(t) : !needsVerify(t)));
+    const shown = rows.filter(r => match(r.t)).reverse();
+    const found = { inn: sumType(shown.map(r => r.t), 'credit'), out: sumType(shown.map(r => r.t), 'debit') };
+    return { opening, closing: run, inn: sumType(inMonth, 'credit'), out: sumType(inMonth, 'debit'), shown, rows, found };
+  }, [ledger, from, to, filter, q, adv]);
+  const groups = useMemo(() => {
+    const g: { p: string; rows: typeof view.shown; inn: number; out: number }[] = [];
+    for (const r of view.shown) {
+      const p = periodOf(r.t.date);
+      let last = g[g.length - 1];
+      if (!last || last.p !== p) g.push(last = { p, rows: [], inn: 0, out: 0 });
+      last.rows.push(r);
+      if (r.t.type === 'credit') last.inn += r.t.amount; else last.out += r.t.amount;
+    }
+    return g;
+  }, [view.shown]);
+
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  if (!s.txs) return <Skeleton kind="cashbook" />;
+  const locked = !multi && s.locks.has(month);
+  const canPrev = month > first, canNext = month < cur;
+  const goMonth = (n: number) => { setDir(n); setMonth(shift(month, n)); };
+  // Horizontal swipe on the list changes month (only in single-month view, not while searching).
+  const onTouchStart = (e: TouchEvent) => { swipe.current = multi ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
+  const onTouchEnd = (e: TouchEvent) => {
+    const st = swipe.current; swipe.current = null;
+    if (!st) return;
+    const dx = e.changedTouches[0].clientX - st.x, dy = e.changedTouches[0].clientY - st.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (dx > 0 && canPrev) goMonth(-1);
+    else if (dx < 0 && canNext) goMonth(1);
+  };
+  const canAdd = s.perms.create;
+  const spanLabel = searching ? 'all months' : multi ? `${periodShort(from)} – ${periodShort(to)}` : periodLabel(month);
+  const csv = () => downloadCsv(`${s.org.name} cashbook ${multi ? `${periodShort(from)} to ${periodShort(to)}` : periodShort(month)}.csv`, [
+    ['Date', 'Time', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', 'Status'],
+    ...view.rows.map(r => [dayLabel(r.t.date), timeLabel(r.t.date), r.t.note, catNameOf(s, r.t.categoryId), r.t.type === 'credit' ? r.t.amount : '', r.t.type === 'debit' ? r.t.amount : '',
+      Math.round(r.bal * 100) / 100, needsVerify(r.t) ? 'To verify' : 'Verified']),
+  ]);
+
+  let lastDay = '';
+  // Newest two months start open; searching opens everything.
+  const isOpen = (p: string, i: number) => !multi || searching || (openMap[p] ?? i < 2);
+  const anyOpen = groups.some((g, i) => isOpen(g.p, i));
+  const toggleAll = () => setOpenMap(Object.fromEntries(groups.map(g => [g.p, !anyOpen])));
+  const rowEl = ({ t, bal }: (typeof view.shown)[number]) => {
+    const d = dayKey(t.date);
+    const pill = d !== lastDay ? <div className="daypill"><span className="pill">{dayLabel(t.date)}{d === dayKey(new Date()) ? ' • Today' : ''}</span></div> : null;
+    lastDay = d;
+    const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
+    return (<div key={t.id}>{pill}
+      <button className="lrow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
+        <span className="e"><TypeIcon t={t} />
+          <span className="grow"><span className="d tl"><span className="ell">{label}</span><VerifyTag t={t} /></span>
+            <span className="t"><span>{timeLabel(t.date)}</span>{catNameOf(s, t.categoryId) && <span className="cat">{catNameOf(s, t.categoryId)}</span>}<span className="bal num">Bal. {smoney(bal)}</span></span></span></span>
+        <span className="c o num">{t.type === 'debit' ? money(t.amount) : ''}</span>
+        <span className="c i num">{t.type === 'credit' ? money(t.amount) : ''}</span>
+        <span className="bc num">{smoney(bal)}</span>
+      </button></div>);
+  };
+  return (<>
+    <div className="hero" />
+    <div className="over card">
+      <div className="sum">
+        <div><div className="lbl">{to === cur ? 'Cash in hand' : `Closing · ${periodShort(month)}`}</div>
+          <div className={`v num ${view.closing < 0 ? 'out' : ''}`}>{smoney(view.closing)}</div><div className="faint small">Opening {smoney(view.opening)}</div></div>
+        <div>
+          <div className="row between"><span className="lbl">Total in</span><b className="num in">{money(view.inn)}</b></div>
+          <div className="row between mt8"><span className="lbl">Total out</span><b className="num out">{money(view.out)}</b></div>
+        </div>
+      </div>
+      <div className="sumfoot">
+        {s.admin && <button onClick={() => s.go('stats', 'cash')}><Icon n="file" s={15} />View report</button>}
+        <button onClick={csv} disabled={!view.rows.length}><Icon n="dl" s={15} />Download</button>
+        {s.manages && <button onClick={() => ui.open(<RecycleBin s={s} />)}><Icon n="trash" s={15} />Deleted</button>}
+      </div>
+    </div>
+    <div className="wrap">
+      <div className="mpick">
+        {s.admin && <div className="rng">{RANGES.map(([v, l]) =>
+          <button key={v} className={range === v ? 'on' : ''} onClick={() => setRange(v)}>{l}</button>)}</div>}
+        {searching ? <div className="mnav"><b>{q.trim() ? 'Searching' : 'Filtering'} all months<small>{view.shown.length} match{view.shown.length === 1 ? '' : 'es'}</small></b></div>
+          : multi ? <div className="mnav"><b>{spanLabel}<small>{view.rows.length} entries</small></b></div>
+          : <div className="mnav">
+            <button onClick={() => goMonth(-1)} disabled={!canPrev} aria-label="Previous month"><Icon n="left" s={20} /></button>
+            <b>{periodLabel(month)}{locked && <span className="faint"> <Icon n="lock" s={14} /></span>}</b>
+            <button onClick={() => goMonth(1)} disabled={!canNext} aria-label="Next month"><Icon n="right" s={20} /></button>
+          </div>}
+      </div>
+      <div className="toolrow">
+        <div className="chips">
+          {([['all', 'All'], ['credit', 'Cash in'], ['debit', 'Cash out']] as const).map(([v, l]) =>
+            <button key={v} className={`chip ${filter === v ? 'on' : ''}`} onClick={() => setFilter(v)}>{l}</button>)}
+          {s.manages && (toVerify > 0 || adv.status === 'todo') && <button className={`chip vchip ${adv.status === 'todo' ? 'on' : ''}`}
+            onClick={() => setAdv(a => ({ ...a, status: a.status === 'todo' ? '' : 'todo' }))}>To verify · {toVerify}</button>}
+          <button className={`chip ${advCount ? 'on' : ''}`} onClick={() => setShowAdv(v => !v)} aria-expanded={showAdv}>
+            <Icon n="filter" s={14} /> Filters{advCount ? ` · ${advCount}` : ''}</button>
+        </div>
+        <label className="search"><Icon n="search" s={17} /><input placeholder="Search all months" value={q} onChange={e => setQ(e.target.value)} />
+          {q && <button onClick={() => setQ('')} aria-label="Clear search"><Icon n="x" s={16} /></button>}</label>
+      </div>
+      {showAdv && <div className="card advf">
+        <div className="advgrid">
+          <div className="fld nomb"><label>Amount from (₹)</label><input inputMode="decimal" value={adv.min} placeholder="0" onChange={e => setAdv(a => ({ ...a, min: e.target.value.replace(/[^\d.]/g, '') }))} /></div>
+          <div className="fld nomb"><label>Amount up to (₹)</label><input inputMode="decimal" value={adv.max} placeholder="any" onChange={e => setAdv(a => ({ ...a, max: e.target.value.replace(/[^\d.]/g, '') }))} /></div>
+          <div className="fld nomb"><label>Date from</label><input type="date" value={adv.from} max={adv.to || undefined} onChange={e => setAdv(a => ({ ...a, from: e.target.value }))} /></div>
+          <div className="fld nomb"><label>Date to</label><input type="date" value={adv.to} min={adv.from || undefined} onChange={e => setAdv(a => ({ ...a, to: e.target.value }))} /></div>
+          <div className="fld nomb span2"><label>Entered by</label><select value={adv.by} onChange={e => setAdv(a => ({ ...a, by: e.target.value }))}>
+            <option value="">Anyone</option>{[...names].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></div>
+          <div className="fld nomb"><label>Category</label><select value={adv.cat} onChange={e => setAdv(a => ({ ...a, cat: e.target.value }))}>
+            <option value="">Any</option><option value="-">No category</option>{s.cats.map(c => <option key={c.id} value={c.id}>{c.name}{c.deleted ? ' (removed)' : ''}</option>)}</select></div>
+          <div className="fld nomb"><label>Status</label><select value={adv.status} onChange={e => setAdv(a => ({ ...a, status: e.target.value }))}>
+            <option value="">Any</option><option value="todo">To verify</option><option value="ok">Verified</option></select></div>
+        </div>
+        <div className="row between mt10"><span className="faint small">Filters look through every month.</span>
+          <button className="link-btn" disabled={!advCount} onClick={() => setAdv({ min: '', max: '', from: '', to: '', by: '', cat: '', status: '' })}>Clear filters</button></div>
+      </div>}
+      {s.manages && toVerify > 0 && adv.status !== 'todo' && <button className="alert vbar" onClick={() => setAdv(a => ({ ...a, status: 'todo' }))}><Icon n="check" s={18} />
+        <span className="grow"><b>{toVerify} entr{toVerify > 1 ? 'ies' : 'y'} by members to verify</b></span><span className="link-btn">Show</span></button>}
+      {s.manages && adv.status === 'todo' && (() => {
+        const pick = view.shown.map(r => r.t).filter(t => needsVerify(t) && !s.locks.has(periodOf(t.date)));
+        return <div className="card vsel">
+          <div className="row between wrapflex gap8"><span><b>{pick.length}</b> entr{pick.length === 1 ? 'y' : 'ies'} not verified{advCount > 1 ? ' (with your other filters)' : ''}</span>
+            <span className="row gap8"><button className="btn o sm" onClick={() => openVerify(ui, s)}>Choose…</button>
+              <button className="btn g sm" disabled={!pick.length} onClick={async () => {
+                if (!await ui.confirm({ title: `Verify all ${pick.length}?`, action: 'Verify all', tone: 'g',
+                  message: 'You confirm every entry in this list is correct. Balances don’t change.' })) return;
+                await ui.run(() => verifyTxs(s.org.id, pick, whoOf(s)), `${pick.length} verified`);
+              }}><Icon n="check" s={15} />Select all & verify</button></span></div>
+        </div>;
+      })()}
+      {locked && <div className="note"><Icon n="lock" s={16} /><span>{periodLabel(month)} is closed. No new entries can be added to it and its entries can't be changed.</span></div>}
+      {waiting.length > 0 && <div className="card waitcard">
+        <div className="card-h"><h2><Icon n="history" s={16} /> Awaiting approval</h2><span className="faint small">{waiting.length} · not counted yet</span></div>
+        {waiting.map(t => <RecordRow key={t.id} t={t} org={s.manages ? 'Tap to approve or reject' : 'Waiting for a manager'} onClick={() => openRecord(ui, s, t)} />)}
+      </div>}
+      {searching && view.shown.length > 0 && <div className="note"><Icon n="search" s={16} /><span>{view.shown.length} matching entr{view.shown.length === 1 ? 'y' : 'ies'}: in <b className="in">{money(view.found.inn)}</b> · out <b className="out">{money(view.found.out)}</b></span></div>}
+      <div className={`swipe ${dir > 0 ? 'from-r' : dir < 0 ? 'from-l' : ''}`} key={multi ? 'multi' : month} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="lhead"><span>Entries{multi && !searching && groups.length > 1 && <button className="link-btn" onClick={toggleAll}>{anyOpen ? 'Collapse all' : 'Expand all'}</button>}</span>
+        <span className="r">Cash out</span><span className="r">Cash in</span><span className="r bh">Balance</span></div>
+      {!view.shown.length ? <div className="card"><Empty icon="book" title={searching || filter !== 'all' ? 'Nothing matches' : `No entries in ${spanLabel}`}
+        text={searching || filter !== 'all' ? 'Try another word or clear the filters.' : canAdd && !locked ? 'Tap + New at the bottom to add one.' : undefined} /></div>
+        : !multi ? view.shown.map(rowEl)
+        : groups.map((g, i) => {
+          const o = isOpen(g.p, i);
+          return (<div key={g.p} className="mgroup">
+            <button className={`mhead ${o ? 'on' : ''}`} onClick={() => setOpenMap(m => ({ ...m, [g.p]: !o }))} aria-expanded={o}>
+              <Icon n={o ? 'down' : 'right'} s={18} />
+              <span className="grow"><b>{periodLabel(g.p)}</b>
+                <small>{g.rows.length} entr{g.rows.length === 1 ? 'y' : 'ies'}{s.locks.has(g.p) ? ' · closed' : ''}</small></span>
+              <span className="mt"><span className="num out">−{money(g.out)}</span><span className="num in">+{money(g.inn)}</span></span>
+            </button>
+            {o && g.rows.map(rowEl)}
+          </div>);
+        })}
+      </div>
+    </div>
+  </>);
+}
+
+/** Recycle bin (managers): deleted and rejected entries, restorable any time unless their month is closed. */
+function RecycleBin({ s: initial }: { s: Scope }) {
+  const ui = useUI();
+  const s = useLatestScope(initial);
+  const bin = useDeletedTxs(s.org.id);
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const list = (bin.data ?? []).filter(t => !t.monthlyKind && (!needle || t.note.toLowerCase().includes(needle)));
+  const restore = async (t: DeletedTx) => {
+    if (!await ui.confirm({ title: 'Restore this entry?', action: 'Restore',
+      message: <>{t.note || 'Entry'} · <b>{money(t.amount)}</b> on {dayLabel(t.date)} {t.pending ? 'goes back to Awaiting approval.' : 'counts in the cashbook and balance again.'}</> })) return;
+    await ui.run(() => restoreTx(s.org.id, t.id, whoOf(s)), 'Entry restored');
+  };
+  return (<>
+    <SheetBar title="Deleted entries" sub={s.org.name} onClose={ui.close} />
+    <div className="sh-body">
+      <div className="note"><Icon n="trash" s={16} /><span>Deleted entries are never erased. Restore one to count it again.</span></div>
+      <label className="search mb10"><Icon n="search" s={17} /><input placeholder="Search deleted entries" value={q} onChange={e => setQ(e.target.value)} /></label>
+      {bin.error ? <div className="muted">Couldn't load deleted entries.</div>
+        : !bin.data ? <div className="muted">Hare Krishna, please wait…</div>
+        : !list.length ? <Empty icon="trash" title={needle ? 'Nothing matches' : 'Nothing deleted'} />
+        : list.slice(0, 300).map(t => {
+          const locked = s.locks.has(periodOf(t.date));
+          return (<div key={t.id} className="rec static boxed mb6">
+            <span className={`ico tico ${t.type === 'credit' ? 'in' : 'out'}`}><Icon n={t.type === 'credit' ? 'cin' : 'cout'} s={18} /></span>
+            <span className="grow"><span className="t ell">{t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out')} · {money(t.amount)}</span>
+              <span className="s">{dayLabel(t.date)} · {t.rejected ? 'Rejected' : 'Deleted'}{t.deletedAt ? ` ${dayLabel(t.deletedAt)}` : ''}{t.deletedByName ? ` by ${t.deletedByName}` : ''}</span></span>
+            {locked ? <span className="faint small" title="Reopen the month to restore"><Icon n="lock" s={14} /></span>
+              : <button className="btn o sm" onClick={() => void restore(t)}>Restore</button>}
+          </div>);
+        })}
+    </div>
+  </>);
+}
+
+/** Most-used details of this type, so frequent records are one tap. */
+function suggestions(ledger: Tx[], type: TxType): string[] {
+  const count = new Map<string, number>();
+  ledger.filter(t => t.type === type && t.note.trim()).forEach(t => count.set(t.note.trim(), (count.get(t.note.trim()) ?? 0) + 1));
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n]) => n);
+}
+
+async function deleteEntry(ui: UIApi, s: Scope, tx: Tx) {
+  if (!await ui.confirm({ title: 'Delete this entry?', tone: 'r', action: 'Delete',
+    message: <>{tx.note || (tx.type === 'credit' ? 'Cash in' : 'Cash out')} · <b>{money(tx.amount)}</b> on {dayLabel(tx.date)}. You can undo right after.</> })) return false;
+  const ok = await ui.run(() => deleteTx(s.org.id, tx.id, whoOf(s)));
+  if (ok) { ui.guard(null); ui.close(); ui.toast('Entry deleted', () => { void ui.run(() => restoreTx(s.org.id, tx.id, whoOf(s)), 'Entry restored'); }); }
+  return ok;
+}
+
+/** Read-only entry details; people allowed to change entries get Edit / Delete. */
+function EntryView({ s: initial, tx: t0, bal }: { s: Scope; tx: Tx; bal?: number }) {
+  const ui = useUI();
+  const s = useLatestScope(initial);
+  const tx = s.txs?.find(x => x.id === t0.id) ?? t0;
+  const locked = s.locks.has(periodOf(tx.date));
+  const canEdit = s.perms.update && !locked, canDelete = s.perms.delete && !locked;
+  const credit = tx.type === 'credit';
+  const changed = tx.amount !== t0.amount || tx.type !== t0.type || tx.date.getTime() !== t0.date.getTime();
+  const review = tx.pending && s.manages && !locked;
+  const decide = async (ok: boolean) => {
+    if (!await ui.confirm(ok
+      ? { title: 'Approve this entry?', action: 'Approve', tone: 'g', message: <>{tx.note} · <b>{money(tx.amount)}</b> starts counting in the cashbook and balance.</> }
+      : { title: 'Reject this entry?', action: 'Reject', tone: 'r', message: <>{tx.note} · <b>{money(tx.amount)}</b> will not be counted. It stays in the activity log.</> })) return;
+    if (await ui.run(() => ok ? approveTx(s.org.id, tx.id, whoOf(s)) : rejectTx(s.org.id, tx.id, whoOf(s), tx.note, tx.amount), ok ? 'Entry approved' : 'Entry rejected')) ui.close();
+  };
+  return (<>
+    <SheetBar title={credit ? 'Cash in' : 'Cash out'} sub={s.org.name} tone={credit ? 'i' : 'o'} onClose={ui.close} />
+    <div className="sh-body">
+      <div className={`tpill ${credit ? 'in' : 'out'}`}><Icon n={credit ? 'cin' : 'cout'} s={16} />{credit ? 'Cash in · money received' : 'Cash out · money paid'}</div>
+      {tx.pending && <div className="note warn"><Icon n="history" s={16} /><span><b>Awaiting approval.</b> Above the approval limit of {money(s.org.approvalLimit)}, so it isn't counted until a manager approves it.</span></div>}
+      <div className={`entry-amt num ${credit ? 'in' : 'out'}`}>{credit ? '+' : '\u2212'} {money(tx.amount)}</div>
+      <div className="kv"><span>Details</span><b>{tx.note || '—'}</b></div>
+      {(tx.categoryId || s.cats.some(c => !c.deleted)) && <div className="kv"><span>Category</span><b>{catNameOf(s, tx.categoryId) || '—'}</b></div>}
+      <div className="kv"><span>Status</span><b>{tx.pending ? 'Awaiting approval' : needsVerify(tx) ? <span className="vtag">To verify</span>
+        : tx.verifiedByName ? <span className="green">Verified by {tx.verifiedByName}</span> : <span className="green">Verified</span>}</b></div>
+      <div className="kv"><span>Date</span><b>{dayLabel(tx.date)} · {timeLabel(tx.date)}</b></div>
+      {bal !== undefined && !changed && <div className="kv"><span>Balance after</span><b className="num">{smoney(bal)}</b></div>}
+      <div className="kv"><span>Organization</span><b>{s.org.name}</b></div>
+      {locked && <div className="note mt12 nomb"><Icon n="lock" s={16} /><span>{periodLabel(periodOf(tx.date))} is closed. Reopen it in Reports to change this entry.</span></div>}
+      {!locked && !canEdit && !canDelete && <div className="faint small mt12">View only. Ask an admin if this needs to change.</div>}
+      <HistoryList orgId={s.org.id} refId={tx.id} />
+    </div>
+    {review && <div className="sh-acts">
+      <button className="btn o danger" onClick={() => void decide(false)}>Reject</button>
+      <button className="btn g" onClick={() => void decide(true)}><Icon n="check" s={16} />Approve</button>
+    </div>}
+    {s.manages && needsVerify(tx) && !locked && <div className="sh-acts one">
+      <button className="btn g" onClick={async () => { if (await ui.run(() => verifyTxs(s.org.id, [tx], whoOf(s)), 'Entry verified')) ui.close(); }}>
+        <Icon n="check" s={16} />Mark as verified</button></div>}
+    {(canEdit || canDelete) && <div className={`sh-acts ${canEdit && canDelete ? '' : 'one'}`}>
+      {canDelete && <button className="btn o danger" onClick={() => void deleteEntry(ui, s, tx)}><Icon n="trash" s={16} />Delete</button>}
+      {canEdit && <button className="btn b" onClick={() => ui.open(<RecordEditor s={s} tx={tx} initialType={tx.type} />)}><Icon n="edit" s={16} />Edit</button>}
+    </div>}
+  </>);
+}
+
+/** Simple add / edit form for a cashbook entry. */
+function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; initialType: TxType }) {
+  const ui = useUI();
+  const s = useLatestScope(initial);
+  const [type, setType] = useState<TxType>(tx?.type ?? initialType);
+  const [amount, setAmount] = useState(tx ? String(tx.amount) : '');
+  const [note, setNote] = useState(tx?.note ?? '');
+  const [date, setDate] = useState(isoDate(tx?.date ?? new Date()));
+  const [cat, setCat] = useState<string | null>(tx?.categoryId ?? null);
+  const cats = s.cats.filter(c => !c.deleted || c.id === cat);
+  const needCat = s.cats.some(c => !c.deleted);
+  const [busy, setBusy] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const ledger = useMemo(() => ledgerOnly(s.txs ?? []), [s.txs]);
+  const sugg = useMemo(() => suggestions(ledger, type), [ledger, type]);
+
+  const dateLocked = s.locks.has(date.slice(0, 7));
+  const today = isoDate(new Date()), yesterday = isoDate(new Date(Date.now() - 864e5));
+  const origDate = tx ? isoDate(tx.date) : today;
+  const changedMoney = !!tx && (parseFloat(amount) !== tx.amount || type !== tx.type || date !== origDate);
+  const dirty = tx ? changedMoney || note !== tx.note || cat !== (tx.categoryId ?? null) : amount !== '' || note.trim() !== '';
+  useEffect(() => { ui.guard(dirty ? (tx ? 'Discard your changes?' : 'Discard this entry?') : null); }, [dirty]);
+  useEffect(() => () => ui.guard(null), []);
+
+  // Digits with at most one dot and two decimals.
+  const onAmount = (v: string) => setAmount((v.replace(/[^\d.]/g, '').match(/^\d{0,9}(\.\d{0,2})?/) ?? [''])[0]);
+
+  const resolveDate = () => {
+    if (tx && date === isoDate(tx.date)) return tx.date;
+    if (date === today) return new Date();
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(y, m - 1, d, 12);
+  };
+
+  async function save(again: boolean) {
+    const value = parseFloat(amount);
+    if (!note.trim()) { ui.toast('Enter the entry name'); return; }
+    if (needCat && !cat) { ui.toast('Choose a category'); return; }
+    if (!(value > 0)) { ui.toast('Enter an amount'); amountRef.current?.focus(); return; }
+    const when = resolveDate();
+    if (s.locks.has(periodOf(when))) { ui.toast(`${periodLabel(periodOf(when))} is closed. Pick another date.`); return; }
+    // Same type, amount and name on the same day is most likely entered twice.
+    const twin = !tx && (s.txs ?? []).find(t => !t.deleted && t.type === type && t.amount === value
+      && t.note.trim().toLowerCase() === note.trim().toLowerCase() && dayKey(t.date) === dayKey(when));
+    if (twin && !await ui.confirm({ title: 'Possible duplicate', action: 'Add anyway', cancel: 'Don\'t add',
+      message: <>{type === 'credit' ? 'Cash in' : 'Cash out'} <b>{money(value)}</b> · {twin.note} was already added on {dayLabel(twin.date)} at {timeLabel(twin.date)}{twin.pending ? ' (awaiting approval)' : ''}. Add it again?</> })) return;
+    if (tx && changedMoney && !await ui.confirm({
+      title: 'Save changes to this entry?', action: 'Save changes',
+      message: <>{tx.type === 'credit' ? 'Cash in' : 'Cash out'} {money(tx.amount)} on {dayLabel(tx.date)} will become{' '}
+        <b>{type === 'credit' ? 'cash in' : 'cash out'} {money(value)}</b> on {dayLabel(when)}. Balances after it change too.</>,
+    })) return;
+    setBusy(true);
+    const limit = s.org.approvalLimit;
+    const pending = (!s.manages && limit > 0 && value > limit) || !!tx?.pending;
+    const input = { type, amount: value, date: when, note: note.trim(), pending, categoryId: cat, verified: s.manages };
+    const ok = await ui.run(() => tx ? updateTx(s.org.id, tx.id, input, whoOf(s), id => catNameOf(s, id) || 'none') : addTx(s.org.id, input, whoOf(s)),
+      pending ? 'Saved — waiting for a manager to approve' : tx ? 'Entry updated' : `${type === 'credit' ? 'Cash in' : 'Cash out'} ${money(value)} saved`);
+    setBusy(false);
+    if (!ok) return;
+    if (again) { setAmount(''); setNote(''); setCat(null); } else { ui.guard(null); back(); }
+  }
+
+  const back = () => tx ? ui.open(<EntryView s={s} tx={tx} />) : ui.close();
+  const out = type === 'debit';
+
+  return (<>
+    <SheetBar title={tx ? 'Edit entry' : out ? 'New cash out' : 'New cash in'} sub={s.org.name} tone={out ? 'o' : 'i'} onClose={back} />
+    <div className="sh-body">
+      <div className="typeseg">
+        <button className={out ? 'on out' : ''} onClick={() => setType('debit')}><Icon n="cout" s={18} />Cash out</button>
+        <button className={!out ? 'on in' : ''} onClick={() => setType('credit')}><Icon n="cin" s={18} />Cash in</button>
+      </div>
+      <Field label="Entry name"><input value={note} onChange={e => setNote(e.target.value)} maxLength={120} autoFocus={!tx} enterKeyHint="next"
+        placeholder={out ? 'e.g. Groceries' : 'e.g. Donation'} onKeyDown={e => { if (e.key === 'Enter') amountRef.current?.focus(); }} /></Field>
+      {sugg.length > 0 && <div className="sugg">{sugg.map(n => <button key={n} className={note === n ? 'on' : ''} onClick={() => { setNote(n); amountRef.current?.focus(); }}>{n}</button>)}</div>}
+      {needCat ? <>
+        <div className="lbl">Category <span className="red">*</span></div>
+        <div className="sugg catpick">{cats.map(c => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{cat === c.id && '✓ '}{c.name}</button>)}</div>
+      </> : s.manages && <div className="faint small mb10">Tip: add categories in Organizations › <Icon n="tag" s={12} /> so every entry gets one.</div>}
+      <div className="fld big"><label>Amount</label><span className="rs">₹</span>
+        <input ref={amountRef} inputMode="decimal" placeholder="0" value={amount} enterKeyHint="done"
+          onChange={e => onAmount(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(false); }} /></div>
+      {!s.manages && s.org.approvalLimit > 0 && parseFloat(amount) > s.org.approvalLimit && <div className="note warn mb16"><Icon n="history" s={16} />
+        <span>Above {money(s.org.approvalLimit)} — a manager must approve this entry before it counts.</span></div>}
+      <div className="row gap8 datefld">
+        <div className="fld grow nomb"><label>Date</label><input type="date" value={date} max={today} onChange={e => setDate(e.target.value)} /></div>
+        <button className={`mini ${date === today ? 'on' : ''}`} onClick={() => setDate(today)}>Today</button>
+        <button className={`mini ${date === yesterday ? 'on' : ''}`} onClick={() => setDate(yesterday)} disabled={s.locks.has(yesterday.slice(0, 7))}>Yesterday</button>
+      </div>
+      {dateLocked && <div className="note warn mt12 nomb"><Icon n="lock" s={16} /><span>{periodLabel(date.slice(0, 7))} is closed. Entries can't be added or moved there — pick a date in an open month.</span></div>}
+    </div>
+    <div className={`sh-acts sticky ${tx ? 'one' : ''}`}>
+      {!tx && <button className="btn o" onClick={() => save(true)} disabled={busy || dateLocked}>Save & add more</button>}
+      <button className={`btn ${out ? 'r' : 'g'}`} onClick={() => save(false)} disabled={busy || dateLocked}>{busy ? 'Saving…' : 'Save'}</button>
+    </div>
+  </>);
+}

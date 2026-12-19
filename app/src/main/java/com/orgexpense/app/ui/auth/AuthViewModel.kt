@@ -8,6 +8,7 @@ import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.repo.AuthRepository
 import com.orgexpense.app.data.repo.UserRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +20,7 @@ data class AuthUiState(
     val status: AuthStatus = AuthStatus.INITIALIZING,
     val appUser: AppUser? = null,
     val errorMessage: String? = null,
+    val infoMessage: String? = null,
     val signingIn: Boolean = false,
 )
 
@@ -61,10 +63,12 @@ class AuthViewModel(
                         else -> _state.value.copy(status = AuthStatus.BLOCKED, appUser = user)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(
                     status = AuthStatus.ERROR,
-                    errorMessage = "Could not load your profile: ${e.message}",
+                    errorMessage = profileError(e),
                 )
             }
         }
@@ -72,7 +76,7 @@ class AuthViewModel(
 
     fun signIn(context: Context) {
         if (_state.value.signingIn) return
-        _state.value = _state.value.copy(signingIn = true, errorMessage = null)
+        _state.value = _state.value.copy(signingIn = true, errorMessage = null, infoMessage = null)
         viewModelScope.launch {
             try {
                 authRepository.signInWithGoogle(context)
@@ -87,17 +91,53 @@ class AuthViewModel(
     }
 
     fun signOut(context: Context) {
-        viewModelScope.launch { authRepository.signOut(context) }
+        viewModelScope.launch {
+            authRepository.signOut(context)
+            ServiceLocator.clearCaches()
+        }
     }
 
+    /**
+     * Plain-language sign-in errors. Raw exception text is never surfaced: it is
+     * meaningless to the user and leaks internals.
+     */
     private fun friendlyError(e: Exception): String? {
-        val msg = e.message ?: return "Sign-in failed."
-        // User dismissed the Google sheet — not an error worth showing.
-        if (msg.contains("cancel", ignoreCase = true) ||
-            msg.contains("was canceled", ignoreCase = true)
-        ) {
-            return null
+        val msg = e.message.orEmpty()
+        val has = { s: String -> msg.contains(s, ignoreCase = true) }
+
+        return when {
+            // User dismissed the Google sheet — not an error worth showing.
+            has("cancel") -> null
+
+            has("no credential") || has("NoCredentialException") ->
+                "No Google account found on this device. Add one in Settings \u203a " +
+                    "Accounts, then try again."
+
+            has("network") || has("unable to resolve host") || has("timeout") ->
+                "No internet connection. Check your network and try again."
+
+            has("disabled") ->
+                "This account has been disabled. Contact your administrator."
+
+            has("blocked") || has("too many") ->
+                "Too many attempts. Please wait a moment and try again."
+
+            has("developer") || has("10:") || has("api exception") ->
+                "Sign-in isn't configured for this build. Contact your administrator."
+
+            else -> "Could not sign in. Please try again."
         }
-        return "Sign-in failed: $msg"
+    }
+
+    private fun profileError(e: Exception): String {
+        val msg = e.message.orEmpty()
+        val has = { s: String -> msg.contains(s, ignoreCase = true) }
+        return when {
+            has("permission") || has("insufficient") ->
+                "Your account doesn't have access yet. Ask your administrator to add you."
+            has("unavailable") || has("network") || has("timeout") ->
+                "No internet connection. Check your network and try again."
+            else -> "Could not load your profile. Please try again."
+        }
     }
 }

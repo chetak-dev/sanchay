@@ -13,6 +13,19 @@ data class CategorySlice(val name: String, val amount: Double)
 
 data class TrendBar(val label: String, val credit: Double, val debit: Double)
 
+/** One month of credit/debit totals, with enough context to label multi-year ranges. */
+data class MonthPoint(
+    val year: Int,
+    val month: Int,
+    val shortLabel: String,
+    val fullLabel: String,
+    val credit: Double,
+    val debit: Double,
+) {
+    val net: Double get() = credit - debit
+    val hasActivity: Boolean get() = credit > 0 || debit > 0
+}
+
 data class BudgetStatus(val name: String, val spent: Double, val limit: Double) {
     val fraction: Double get() = if (limit > 0) (spent / limit) else 0.0
     val isOver: Boolean get() = spent > limit
@@ -21,9 +34,14 @@ data class BudgetStatus(val name: String, val spent: Double, val limit: Double) 
 /** Pure aggregation helpers for reports (uses Calendar to stay minSdk-24 friendly). */
 object ReportCalc {
 
+    /** The `YYYY-MM` report period a date falls in. */
+    fun periodOf(date: Date): String {
+        val c = Calendar.getInstance().apply { time = date }
+        return "%04d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
+    }
+
     /** [start, end) range covering the given 1-based month. */
-    fun monthRange(year: Int, month1Based: Int): Pair<Date, Date> {
-        val start = Calendar.getInstance().apply {
+    fun monthRange(year: Int, month1Based: Int): Pair<Date, Date> {        val start = Calendar.getInstance().apply {
             clear(); set(year, month1Based - 1, 1, 0, 0, 0)
         }
         val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
@@ -42,57 +60,6 @@ object ReportCalc {
             if (t.type == TransactionType.CREDIT) credit += t.amount else debit += t.amount
         }
         return MonthSummary(credit, debit)
-    }
-
-    /** Debit totals grouped by category, largest first. Missing categories -> [uncategorizedLabel]. */
-    fun debitByCategory(
-        txs: List<ExpenseTransaction>,
-        categoryNames: Map<String, String>,
-        uncategorizedLabel: String = "Uncategorized",
-    ): List<CategorySlice> {
-        val sums = HashMap<String, Double>()
-        for (t in txs) {
-            if (t.type != TransactionType.DEBIT) continue
-            val name = t.categoryId?.let { categoryNames[it] } ?: uncategorizedLabel
-            sums[name] = (sums[name] ?: 0.0) + t.amount
-        }
-        return sums.entries
-            .map { CategorySlice(it.key, it.value) }
-            .sortedByDescending { it.amount }
-    }
-
-    /**
-     * Budget usage for the given month's transactions. [budgetLimits] is keyed by
-     * category id, or [com.orgexpense.app.data.model.Budget.OVERALL] for a whole-org limit.
-     */
-    fun budgetStatuses(
-        monthTxs: List<ExpenseTransaction>,
-        categoryNames: Map<String, String>,
-        budgetLimits: Map<String, Double>,
-        overallKey: String,
-        overallLabel: String = "Overall",
-    ): List<BudgetStatus> {
-        if (budgetLimits.isEmpty()) return emptyList()
-
-        val perCategory = HashMap<String, Double>()
-        var overallDebit = 0.0
-        for (t in monthTxs) {
-            if (t.type != TransactionType.DEBIT) continue
-            overallDebit += t.amount
-            val cat = t.categoryId
-            if (cat != null) perCategory[cat] = (perCategory[cat] ?: 0.0) + t.amount
-        }
-
-        val result = ArrayList<BudgetStatus>()
-        budgetLimits[overallKey]?.let { limit ->
-            result.add(BudgetStatus(overallLabel, overallDebit, limit))
-        }
-        budgetLimits.forEach { (key, limit) ->
-            if (key == overallKey) return@forEach
-            val name = categoryNames[key] ?: return@forEach
-            result.add(BudgetStatus(name, perCategory[key] ?: 0.0, limit))
-        }
-        return result.sortedByDescending { it.fraction }
     }
 
     /** Credit/debit totals for the [count] months ending at (year, month), oldest first. */
@@ -115,6 +82,40 @@ object ReportCalc {
             val monthTxs = inMonth(txs, y, m + 1)
             val s = summarize(monthTxs)
             result.add(TrendBar(labels[m], s.credit, s.debit))
+            cal.add(Calendar.MONTH, 1)
+        }
+        return result
+    }
+
+    private val MonthLabels = arrayOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    )
+
+    /** Per-month credit/debit totals for the [count] months ending at (year, month), oldest first. */
+    fun monthlyTrend(
+        txs: List<ExpenseTransaction>,
+        year: Int,
+        month1Based: Int,
+        count: Int,
+    ): List<MonthPoint> {
+        val result = ArrayList<MonthPoint>(count)
+        val cal = Calendar.getInstance().apply { clear(); set(year, month1Based - 1, 1) }
+        cal.add(Calendar.MONTH, -(count - 1))
+        repeat(count) {
+            val y = cal.get(Calendar.YEAR)
+            val m = cal.get(Calendar.MONTH)
+            val s = summarize(inMonth(txs, y, m + 1))
+            result.add(
+                MonthPoint(
+                    year = y,
+                    month = m + 1,
+                    shortLabel = MonthLabels[m],
+                    fullLabel = "${MonthLabels[m]} $y",
+                    credit = s.credit,
+                    debit = s.debit,
+                )
+            )
             cal.add(Calendar.MONTH, 1)
         }
         return result

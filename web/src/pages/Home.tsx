@@ -1,0 +1,106 @@
+import { useMemo } from 'react';
+import {
+  currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
+} from '../model';
+import { Icon, InstallCard, MadeWith, Skeleton, useUI } from '../ui';
+import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
+import { RecordRow, openRecord, openVerify } from './Records';
+
+export default function Home({ s }: { s: Scope }) {
+  const ui = useUI();
+  const cur = currentPeriod();
+  const ledger = useMemo(() => ledgerOnly(s.txs ?? []), [s.txs]);
+  const month = useMemo(() => ledger.filter(t => periodOf(t.date) === cur), [ledger, cur]);
+  const inn = sumType(month, 'credit'), out = sumType(month, 'debit');
+  const balance = ledger.reduce((a, t) => a + (t.type === 'credit' ? t.amount : -t.amount), 0);
+  const alerts = alertsFor(s);
+  const mon = MON[new Date().getMonth()];
+  const showRent = s.admin && !!s.tenants && !!s.payments;
+
+  const parts = useMemo(() => {
+    // By category when entries have one, otherwise by entry name.
+    const catName = new Map(s.cats.map(c => [c.id, c.name]));
+    const key = (t: (typeof month)[number]) => (t.categoryId && catName.get(t.categoryId)) || t.note || 'Cash out';
+    const by = new Map<string, number>();
+    month.filter(t => t.type === 'debit').forEach(t => by.set(key(t), (by.get(key(t)) ?? 0) + t.amount));
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => ({ n, v, c: detailColor(n) }));
+    const rest = out - top.reduce((a, p) => a + p.v, 0);
+    return rest > 0.5 ? [...top, { n: 'Others', v: rest, c: '#C5CBD5' }] : top;
+  }, [month, out, s.cats]);
+
+  return (<>
+    <div className="hero" />
+    <div className="over card">
+      <div className="sum">
+        <div><div className="lbl">Cash in hand</div><div className={`v num ${balance < 0 ? 'out' : ''}`}>{s.txs ? smoney(balance) : '…'}</div><div className="faint small">All-time balance</div></div>
+        <div>
+          <div className="row between"><span className="lbl">In · {mon}</span><b className="num in">{money(inn)}</b></div>
+          <div className="row between mt8"><span className="lbl">Out · {mon}</span><b className="num out">{money(out)}</b></div>
+        </div>
+      </div>
+      <div className="sumfoot">
+        <button onClick={() => s.go('records')}><Icon n="book" s={15} />Open cashbook</button>
+        {s.admin && <button onClick={() => s.go('stats', 'monthly')}><Icon n="file" s={15} />View report</button>}
+      </div>
+    </div>
+    <div className="tiles">
+      {s.orgs.map(o => (
+        <button key={o.id} className={`tile ${o.id === s.org.id ? 'on' : ''}`} style={{ background: orgColor(o.id) }} onClick={() => s.pickOrg(o.id)}>
+          <span className="n ell">{o.name}</span><span className="v num">{o.id === s.org.id && s.txs ? smoney(balance) : o.balance === null ? '—' : smoney(o.balance)}</span>
+        </button>))}
+      {s.user.role === 'host' && <button className="tile add" onClick={() => ui.open(<OrgsSheet user={s.user} orgs={s.orgs} />)}><Icon n="plus" s={16} />Add</button>}
+    </div>
+    {alerts.map(a => <button key={a.text} className={`alert ${a.remind ? 'remind' : ''}`} onClick={() => a.remind ? openBulkReminder(ui, s) : a.requests ? openRequests(ui, s)
+      : a.verify ? openVerify(ui, s) : a.removals ? openRemovals(ui, s) : s.go(a.tab, a.report)}>
+      <Icon n={a.remind ? 'wa' : 'alert'} s={18} /><span className="grow"><b>{a.text}</b></span><Icon n="right" s={18} /></button>)}
+    {!s.txs ? <Skeleton kind="home" /> : <div className="wrap mt12">
+      <div className={showRent ? 'grid2' : ''}>
+        {showRent && <div><RentCard s={s} /></div>}
+        <div>
+          <div className="card">
+            <div className="card-h"><h2>Where money went</h2><span className="faint small">{mon}</span></div>
+            <div className="card-b">{parts.length ? <div className="donut"><Donut parts={parts} total={out} />
+              <div className="legend">{parts.map(p => <span key={p.n} className="ell"><i style={{ background: p.c }} />{p.n} · {money(p.v)}</span>)}</div></div>
+              : <span className="muted">No expenses this month.</span>}</div>
+          </div>
+        </div>
+      </div>
+      <div className="card">
+        <div className="card-h"><h2>Recent entries</h2></div>
+        {ledger.length ? ledger.slice(0, 5).map(t => <RecordRow key={t.id} t={t} org={s.org.name} onClick={() => openRecord(ui, s, t)} />)
+          : <div className="card-b muted">No entries yet. Tap <b>+ New</b> to add the first one.</div>}
+        {ledger.length > 0 && <button className="more" onClick={() => s.go('records')}>Open cashbook</button>}
+      </div>
+      <InstallCard />
+      <MadeWith />
+    </div>}
+  </>);
+}
+
+function RentCard({ s }: { s: Scope }) {
+  const cur = currentPeriod();
+  const exp = expectedRent(s.tenants!, cur), got = collectedRent(s.payments!, cur);
+  const due = s.tenants!.filter(t => t.active && !t.deleted && cur >= t.startPeriod && !s.payments!.some(p => p.tenantId === t.id && p.period === cur)).length;
+  return (<div className="card">
+    <div className="card-h"><h2>Rent this month</h2><span className="faint small">{due ? `${due} pending` : 'All paid'}</span></div>
+    <div className="card-b">
+      <div className="row between"><span className="big num">{money(got)}</span><span className="muted">of {money(exp)}</span></div>
+      <div className="prog mt10"><i style={{ width: `${exp ? Math.min(100, got / exp * 100) : 0}%`, background: 'var(--in)' }} /></div>
+    </div>
+    <button className="more" onClick={() => s.go('rent')}>Collect rent</button>
+  </div>);
+}
+
+function Donut({ parts, total }: { parts: { n: string; v: number; c: string }[]; total: number }) {
+  const r = 50, c = 2 * Math.PI * r, sum = parts.reduce((a, p) => a + p.v, 0) || 1;
+  let off = 0;
+  return (<svg viewBox="0 0 140 140" role="img" aria-label="Expenses by details">
+    <g transform="rotate(-90 70 70)">{parts.map(p => {
+      const len = p.v / sum * c;
+      const el = <circle key={p.n} cx={70} cy={70} r={r} fill="none" stroke={p.c} strokeWidth={18} strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-off} />;
+      off += len; return el;
+    })}</g>
+    <text x={70} y={66} textAnchor="middle" fontSize={11} className="t1">Spent</text>
+    <text x={70} y={84} textAnchor="middle" fontSize={14} fontWeight={600} className="t2">{money(total)}</text>
+  </svg>);
+}

@@ -1,0 +1,8 @@
+# The service-account key bypasses all Firestore security rules. Never commit it.
+serviceAccount*.json
+*.key.json
+node_modules/
+csv/*.csv
+!csv/transactions.csv
+!csv/tenants.csv
+!csv/rent-payments.csv

@@ -19,16 +19,13 @@ object CsvExport {
         orgName: String,
         monthLabel: String,
         txs: List<ExpenseTransaction>,
-        categoryNames: Map<String, String>,
     ) {
         val csv = buildString {
-            append("Date,Type,Category,Amount,Note\n")
+            append("Date,Type,Amount,Details\n")
             txs.sortedBy { it.date }.forEach { t ->
                 val type = if (t.type == TransactionType.CREDIT) "Credit" else "Debit"
-                val category = t.categoryId?.let { categoryNames[it] } ?: ""
                 append(escape(csvDate.format(t.date))).append(',')
                 append(escape(type)).append(',')
-                append(escape(category)).append(',')
                 append(t.amount).append(',')
                 append(escape(t.note)).append('\n')
             }

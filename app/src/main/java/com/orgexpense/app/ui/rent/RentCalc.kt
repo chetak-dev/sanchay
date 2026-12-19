@@ -62,8 +62,8 @@ object RentCalc {
 
     fun statusFor(tenant: Tenant, payments: List<RentPayment>, period: String): RentStatus {
         if (tenant.startPeriod.isNotEmpty() && period < tenant.startPeriod) return RentStatus.NOT_DUE
-        val paid = paidAmount(payments, tenant.id, period)
-        return if (tenant.monthlyRent > 0 && paid >= tenant.monthlyRent) RentStatus.PAID
+        // Any recorded payment marks the month collected (and locked from re-collection).
+        return if (paidAmount(payments, tenant.id, period) > 0) RentStatus.PAID
         else RentStatus.PENDING
     }
 

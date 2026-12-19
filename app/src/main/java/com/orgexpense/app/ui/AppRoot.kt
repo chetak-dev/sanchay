@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -13,13 +14,14 @@ import com.orgexpense.app.ui.auth.AuthViewModel
 import com.orgexpense.app.ui.auth.BlockedScreen
 import com.orgexpense.app.ui.auth.SignInScreen
 import com.orgexpense.app.ui.auth.SplashScreen
-import com.orgexpense.app.ui.categories.CategoriesScreen
+import com.orgexpense.app.ui.home.HomeScreen
 import com.orgexpense.app.ui.members.InviteScreen
 import com.orgexpense.app.ui.members.MemberEditScreen
 import com.orgexpense.app.ui.members.MembersScreen
 import com.orgexpense.app.ui.orgs.OrgDetailScreen
 import com.orgexpense.app.ui.orgs.OrgFormScreen
 import com.orgexpense.app.ui.reports.ReportsScreen
+import com.orgexpense.app.ui.reports.TrendsScreen
 import com.orgexpense.app.ui.rent.RentRollScreen
 import com.orgexpense.app.ui.rent.RentScreen
 import com.orgexpense.app.ui.rent.TenantDetailScreen
@@ -30,12 +32,12 @@ object Routes {
     const val ORG_NEW = "org_new"
     const val ORG_EDIT = "org_edit/{orgId}"
     const val ORG_DETAIL = "org_detail/{orgId}"
-    const val CATEGORIES = "categories/{orgId}"
     const val TENANTS = "tenants/{orgId}"
     const val TENANT_DETAIL = "tenant_detail/{orgId}/{tenantId}"
     const val RENT_ROLL = "rent_roll/{orgId}"
     const val TX_NEW = "tx_new/{orgId}"
     const val TX_EDIT = "tx_edit/{orgId}/{txId}"
+    const val TRENDS = "trends/{orgId}"
     const val MEMBERS = "members"
     const val MEMBER_EDIT = "member_edit/{uid}"
     const val INVITE = "invite"
@@ -44,12 +46,12 @@ object Routes {
 
     fun orgEdit(orgId: String) = "org_edit/$orgId"
     fun orgDetail(orgId: String) = "org_detail/$orgId"
-    fun categories(orgId: String) = "categories/$orgId"
     fun tenants(orgId: String) = "tenants/$orgId"
     fun tenantDetail(orgId: String, tenantId: String) = "tenant_detail/$orgId/$tenantId"
     fun rentRoll(orgId: String) = "rent_roll/$orgId"
     fun txNew(orgId: String) = "tx_new/$orgId"
     fun txEdit(orgId: String, txId: String) = "tx_edit/$orgId/$txId"
+    fun trends(orgId: String) = "trends/$orgId"
     fun memberEdit(uid: String) = "member_edit/$uid"
 }
 
@@ -63,7 +65,8 @@ fun AppRoot() {
         AuthStatus.SIGNED_OUT, AuthStatus.ERROR -> SignInScreen(
             signingIn = state.signingIn,
             errorMessage = state.errorMessage,
-            onSignIn = authViewModel::signIn,
+            infoMessage = state.infoMessage,
+            onGoogleSignIn = authViewModel::signIn,
         )
         AuthStatus.BLOCKED -> BlockedScreen(
             email = state.appUser?.email.orEmpty(),
@@ -80,9 +83,20 @@ fun AppRoot() {
 @Composable
 private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit) {
     val navController = rememberNavController()
+    MainScaffold(user = user, navController = navController) {
+        AppNavHost(user = user, navController = navController, onSignOut = onSignOut)
+    }
+}
+
+@Composable
+private fun AppNavHost(
+    user: AppUser,
+    navController: NavHostController,
+    onSignOut: (android.content.Context) -> Unit,
+) {
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            MainScaffold(user = user, navController = navController, onSignOut = onSignOut)
+            HomeScreen(user = user, navController = navController, onSignOut = onSignOut)
         }
         composable(Routes.ORG_NEW) {
             OrgFormScreen(user = user, orgId = null, navController = navController)
@@ -96,13 +110,6 @@ private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit)
         }
         composable(Routes.ORG_DETAIL) { entry ->
             OrgDetailScreen(
-                user = user,
-                orgId = entry.arguments?.getString("orgId").orEmpty(),
-                navController = navController,
-            )
-        }
-        composable(Routes.CATEGORIES) { entry ->
-            CategoriesScreen(
                 user = user,
                 orgId = entry.arguments?.getString("orgId").orEmpty(),
                 navController = navController,
@@ -125,6 +132,7 @@ private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit)
         }
         composable(Routes.RENT_ROLL) { entry ->
             RentRollScreen(
+                user = user,
                 orgId = entry.arguments?.getString("orgId").orEmpty(),
                 navController = navController,
             )
@@ -158,7 +166,14 @@ private fun MainNav(user: AppUser, onSignOut: (android.content.Context) -> Unit)
             InviteScreen(user = user, navController = navController)
         }
         composable(Routes.REPORTS) {
-            ReportsScreen(user = user, navController = navController)
+            ReportsScreen(user = user, navController = navController, showBack = false)
+        }
+        composable(Routes.TRENDS) { entry ->
+            TrendsScreen(
+                user = user,
+                orgId = entry.arguments?.getString("orgId").orEmpty(),
+                navController = navController,
+            )
         }
     }
 }

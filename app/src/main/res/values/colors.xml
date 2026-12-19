@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0B6E4F</color>
+    <!-- Light plate: the mark itself is two-tone indigo. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="app_window_background">#F7F7FC</color>
 </resources>

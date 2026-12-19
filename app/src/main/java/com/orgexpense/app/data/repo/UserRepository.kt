@@ -48,7 +48,8 @@ class UserRepository(
                 // The Site Admin may have added this account directly; the record
                 // is keyed by the lowercased email.
                 val candidate = invites.document(email.lowercase())
-                val member = candidate.get().await()
+                val inviteSnap = candidate.get().await()
+                val member = inviteSnap
                     .takeIf { it.exists() }
                     ?.let { Invite.fromSnapshot(it) }
                 if (member != null && member.role != UserRole.UNASSIGNED) {
@@ -62,6 +63,8 @@ class UserRepository(
                         adminOrgIds = member.adminOrgIds,
                         orgId = member.orgId,
                         permissions = member.permissions,
+                        // Rules require an exact copy of the invite; older invites have no orgAccess.
+                        orgAccess = if (inviteSnap.contains("orgAccess")) member.orgAccess else emptyMap(),
                     )
                 } else {
                     AppUser(
@@ -113,22 +116,31 @@ class UserRepository(
                 "adminOrgIds" to orgIds,
                 "orgId" to null,
                 "permissions" to UserPermissions.NONE.toMap(),
+                "orgAccess" to emptyMap<String, Any>(),
                 "disabled" to false,
             )
         ).await()
     }
 
-    suspend fun assignUser(uid: String, orgId: String, perms: UserPermissions) {
+    suspend fun assignUser(uid: String, orgAccess: Map<String, UserPermissions>) {
         users.document(uid).update(
             mapOf(
                 "role" to UserRole.USER.wire,
                 "adminAccess" to null,
                 "adminOrgIds" to emptyList<String>(),
-                "orgId" to orgId,
-                "permissions" to perms.toMap(),
+                "orgAccess" to UserPermissions.orgAccessToWire(orgAccess),
                 "disabled" to false,
-            )
+            ) + legacyOrgFields(orgAccess)
         ).await()
+    }
+
+    /** Older app versions only understand a single orgId + permissions. */
+    private fun legacyOrgFields(orgAccess: Map<String, UserPermissions>): Map<String, Any?> {
+        val first = orgAccess.entries.firstOrNull()
+        return mapOf(
+            "orgId" to first?.key,
+            "permissions" to (first?.value ?: UserPermissions.NONE).toMap(),
+        )
     }
 
     suspend fun setUnassigned(uid: String) {
@@ -139,6 +151,7 @@ class UserRepository(
                 "adminOrgIds" to emptyList<String>(),
                 "orgId" to null,
                 "permissions" to UserPermissions.NONE.toMap(),
+                "orgAccess" to emptyMap<String, Any>(),
             )
         ).await()
     }
@@ -164,8 +177,7 @@ class UserRepository(
         role: UserRole,
         adminAccess: AdminAccess?,
         adminOrgIds: List<String> = emptyList(),
-        orgId: String?,
-        permissions: UserPermissions,
+        orgAccess: Map<String, UserPermissions>,
         createdBy: String,
     ) {
         val normalized = email.trim().lowercase()
@@ -175,16 +187,29 @@ class UserRepository(
                 "role" to role.wire,
                 "adminAccess" to adminAccess?.wire,
                 "adminOrgIds" to adminOrgIds,
-                "orgId" to orgId,
-                "permissions" to permissions.toMap(),
+                "orgAccess" to UserPermissions.orgAccessToWire(orgAccess),
                 "status" to "pending",
                 "createdBy" to createdBy,
                 "createdAt" to FieldValue.serverTimestamp(),
-            )
+            ) + legacyOrgFields(orgAccess)
         ).await()
     }
 
     suspend fun deleteInvite(inviteId: String) {
         invites.document(inviteId).delete().await()
+    }
+
+    /**
+     * Revokes a member completely. The invite record must go too, otherwise
+     * [loadOrBootstrap] would hand back their old role on the next sign-in.
+     * Their Firebase Auth account is untouched: they can still sign in, but
+     * land unassigned until invited again.
+     */
+    suspend fun deleteUser(uid: String, email: String) {
+        val batch = db.batch()
+        batch.delete(users.document(uid))
+        val normalized = email.trim().lowercase()
+        if (normalized.isNotEmpty()) batch.delete(invites.document(normalized))
+        batch.commit().await()
     }
 }

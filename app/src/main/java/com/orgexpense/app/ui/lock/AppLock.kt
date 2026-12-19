@@ -24,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.orgexpense.app.R
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -82,7 +84,10 @@ private fun LockScreen(onUnlock: () -> Unit) {
                 modifier = Modifier.size(64.dp),
             )
             Spacer(Modifier.height(16.dp))
-            Text("OrgExpense is locked", style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.app_locked, stringResource(R.string.app_name)),
+                style = MaterialTheme.typography.titleMedium,
+            )
             Spacer(Modifier.height(24.dp))
             Button(onClick = onUnlock) { Text("Unlock") }
         }

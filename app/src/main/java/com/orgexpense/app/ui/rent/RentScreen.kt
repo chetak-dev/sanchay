@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +20,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -41,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.theme.fabContainerColor
+import com.orgexpense.app.ui.theme.fabContentColor
+import com.orgexpense.app.ui.theme.finance
 import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
@@ -67,8 +74,15 @@ import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.launch
 import java.util.Date
 
-private val PaidGreen = Color(0xFF1B873F)
-private val PendingRed = Color(0xFFC62828)
+private val PaidGreen: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.finance.credit
+
+private val PendingRed: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.finance.debit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,34 +100,43 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
 
     val currency = "INR"
     val canManage = user.managesOrg(orgId)
-    val canRecord = canManage
+    // A finalised month is read-only, so rent can't be collected or edited in it.
+    val lockedPeriods by remember(orgId) {
+        ServiceLocator.reportLockRepository.watchLocked(orgId)
+    }.collectAsStateWithLifecycle(initialValue = emptySet())
 
     var period by remember { mutableStateOf(RentCalc.currentPeriod()) }
+    val periodLocked = period in lockedPeriods
+    val canRecord = canManage && !periodLocked
     var showAddTenant by remember { mutableStateOf(false) }
     var collectFor by remember { mutableStateOf<Tenant?>(null) }
+    var editFor by remember { mutableStateOf<Tenant?>(null) }
+    var showPast by remember { mutableStateOf(false) }
+    var restoreFor by remember { mutableStateOf<Tenant?>(null) }
 
     val expected = remember(tenants, period) { RentCalc.expected(tenants, period) }
     val collected = remember(txs, period) { RentCalc.collected(txs, period) }
     val outstanding = (expected - collected).coerceAtLeast(0.0)
 
-    // Months the admin may open: past months that still have pending rent, plus
-    // the current and next month. Further future months are hidden (no data yet).
+    // Every month from the first tenancy (or first recorded payment) through next
+    // month, so fully-paid months stay reachable in the back direction.
     val navPeriods = remember(tenants, txs, period) {
         val current = RentCalc.currentPeriod()
         val next = RentCalc.shift(current, 1)
+        val earliest = listOfNotNull(
+            tenants.mapNotNull { it.startPeriod.ifBlank { null } }.minOrNull(),
+            txs.mapNotNull { it.period.ifBlank { null } }.minOrNull(),
+            period,
+            // Always keep a year of history reachable, even before any data exists.
+            RentCalc.shift(current, -12),
+        ).min()
         val months = LinkedHashSet<String>()
-        val earliest = tenants.filter { it.active && it.startPeriod.isNotEmpty() }
-            .minOfOrNull { it.startPeriod }
-        if (earliest != null) {
-            var p: String = earliest
-            var guard = 0
-            while (p <= current && guard < 600) {
-                if (tenants.any { RentCalc.statusFor(it, txs, p) == RentStatus.PENDING }) {
-                    months.add(p)
-                }
-                p = RentCalc.shift(p, 1)
-                guard++
-            }
+        var p: String = earliest
+        var guard = 0
+        while (p <= next && guard < 600) {
+            months.add(p)
+            p = RentCalc.shift(p, 1)
+            guard++
         }
         months.add(current)
         months.add(next)
@@ -132,6 +155,11 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                     }
                 },
                 actions = {
+                    if (canManage) {
+                        IconButton(onClick = { showPast = true }) {
+                            Icon(Icons.Filled.History, contentDescription = "Past tenants")
+                        }
+                    }
                     IconButton(onClick = { navController.navigate(Routes.rentRoll(orgId)) }) {
                         Icon(Icons.Filled.GridView, contentDescription = "Rent roll")
                     }
@@ -140,14 +168,18 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
         },
         floatingActionButton = {
             if (canManage) {
-                FloatingActionButton(onClick = { showAddTenant = true }) {
+                FloatingActionButton(
+                    onClick = { showAddTenant = true },
+                    containerColor = fabContainerColor,
+                    contentColor = fabContentColor,
+                ) {
                     Icon(Icons.Filled.Add, contentDescription = "Add tenant")
                 }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            // Month selector — bounded to pending past months, current, and next month.
+            // Month selector — spans every recorded month up to next month.
             val currentIdx = navPeriods.indexOf(period).let { if (it >= 0) it else navPeriods.lastIndex }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -177,6 +209,16 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                 }
             }
 
+            if (periodLocked) {
+                Text(
+                    "${RentCalc.label(period)} has been finalised — rent can't be collected " +
+                        "or edited until it is unlocked in Reports.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
 
             if (tenantsState == null) {
@@ -200,8 +242,10 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                             status = status,
                             arrears = arrears,
                             canRecord = canRecord && status == RentStatus.PENDING,
+                            canEdit = canRecord && status == RentStatus.PAID,
                             onClick = { navController.navigate(Routes.tenantDetail(orgId, tenant.id)) },
                             onCollect = { collectFor = tenant },
+                            onEdit = { editFor = tenant },
                         )
                         HorizontalDivider()
                     }
@@ -230,7 +274,7 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
             amount = tenant.monthlyRent,
             currency = currency,
             onDismiss = { collectFor = null },
-            onConfirm = { date, mode, remarks ->
+            onConfirm = { date, mode, remarks, amount ->
                 collectFor = null
                 if (ensureOnline(context)) scope.launch {
                     ServiceLocator.rentPaymentRepository.add(
@@ -239,14 +283,115 @@ fun RentScreen(user: AppUser, orgId: String, navController: NavController) {
                             id = "",
                             tenantId = tenant.id,
                             period = period,
-                            amount = tenant.monthlyRent,
+                            amount = amount,
                             date = date,
                             createdBy = user.uid,
                             mode = mode,
                             note = remarks,
                         ),
+                        user.displayName.ifBlank { user.email },
                     )
                 }
+            },
+        )
+    }
+
+    editFor?.let { tenant ->
+        val existingPayments = txs.filter { it.tenantId == tenant.id && it.period == period }
+        val first = existingPayments.firstOrNull()
+        val total = existingPayments.sumOf { it.amount }
+        CollectRentDialog(
+            tenantName = tenant.name,
+            periodLabel = RentCalc.label(period),
+            amount = total,
+            currency = currency,
+            existing = first,
+            onDismiss = { editFor = null },
+            onConfirm = { date, mode, remarks, amount ->
+                editFor = null
+                if (first != null && ensureOnline(context)) scope.launch {
+                    val byName = user.displayName.ifBlank { user.email }
+                    ServiceLocator.rentPaymentRepository.update(
+                        orgId,
+                        first.copy(amount = amount, date = date, mode = mode, note = remarks),
+                        first, user.uid, byName,
+                    )
+                    existingPayments.drop(1).forEach {
+                        ServiceLocator.rentPaymentRepository.remove(orgId, it, user.uid, byName)
+                    }
+                }
+            },
+        )
+    }
+
+    if (showPast) {
+        val past by remember(orgId) {
+            ServiceLocator.tenantRepository.watchPast(orgId)
+        }.collectAsStateWithLifecycle(initialValue = null)
+        AlertDialog(
+            onDismissRequest = { showPast = false },
+            title = { Text("Past tenants") },
+            text = {
+                val list = past
+                when {
+                    list == null -> Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    list.isEmpty() -> Text(
+                        "No offboarded or deleted tenants.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    else -> LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                        items(list, key = { it.id }) { t ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.name, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        when {
+                                            t.deleted -> "Deleted"
+                                            t.endDate != null ->
+                                                "Offboarded ${Format.date(t.endDate)}"
+                                            else -> "Offboarded"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = { restoreFor = t }) { Text("Restore") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPast = false }) { Text("Close") }
+            },
+        )
+    }
+
+    restoreFor?.let { tenant ->
+        AlertDialog(
+            onDismissRequest = { restoreFor = null },
+            title = { Text("Restore ${tenant.name}?") },
+            text = {
+                Text(
+                    "${tenant.name} will be back on the active rent list with their " +
+                        "original start date and payment history.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreFor = null
+                    if (ensureOnline(context)) scope.launch {
+                        ServiceLocator.tenantRepository.restore(orgId, tenant.id)
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreFor = null }) { Text("Cancel") }
             },
         )
     }
@@ -268,8 +413,10 @@ private fun TenantRow(
     status: RentStatus,
     arrears: Double,
     canRecord: Boolean,
+    canEdit: Boolean,
     onClick: () -> Unit,
     onCollect: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
@@ -277,15 +424,26 @@ private fun TenantRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(tenant.name, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Rent ${Format.money(tenant.monthlyRent, currency)}" +
-                    if (arrears > 0) " · Arrears ${Format.money(arrears, currency)}" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (arrears > 0) PendingRed else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (arrears > 0) {
+                Text(
+                    "Arrears ${Format.money(arrears, currency)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PendingRed,
+                )
+            }
         }
         when (status) {
-            RentStatus.PAID -> StatusChip("Paid", PaidGreen)
+            RentStatus.PAID ->
+                if (canEdit) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusChip("Paid", PaidGreen)
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit rent")
+                        }
+                    }
+                } else {
+                    StatusChip("Paid", PaidGreen)
+                }
             RentStatus.PENDING ->
                 if (canRecord) {
                     OutlinedButton(onClick = onCollect) { Text("Collect") }

@@ -1,67 +1,98 @@
 package com.orgexpense.app.ui.orgs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.ExpenseTransaction
 import com.orgexpense.app.data.model.TransactionType
 import com.orgexpense.app.ui.Routes
+import com.orgexpense.app.ui.components.AmountText
+import com.orgexpense.app.ui.components.BalanceHero
+import com.orgexpense.app.ui.components.EmptyState
+import com.orgexpense.app.ui.components.LoadingList
+import com.orgexpense.app.ui.reports.ReportCalc
+import com.orgexpense.app.ui.theme.MoneyLarge
+import com.orgexpense.app.ui.theme.Spacing
+import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.theme.fabContainerColor
+import com.orgexpense.app.ui.theme.fabContentColor
+import com.orgexpense.app.ui.theme.finance
 import com.orgexpense.app.ui.util.Format
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,22 +105,31 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
     val transactions by remember(orgId) {
         ServiceLocator.transactionRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = null)
-    val categories by remember(orgId) {
-        ServiceLocator.categoryRepository.watch(orgId)
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    // Months the admin has finalised. Their entries are read-only for everyone.
+    val lockedPeriods by remember(orgId) {
+        ServiceLocator.reportLockRepository.watchLocked(orgId)
+    }.collectAsStateWithLifecycle(initialValue = emptySet())
 
-    val inOrg = user.orgId == orgId
     val managesOrg = user.managesOrg(orgId)
-    val canCreate = managesOrg || (user.isUser && inOrg && user.permissions.create)
-    val canUpdate = managesOrg || (user.isUser && inOrg && user.permissions.update)
-    val canDelete = managesOrg || (user.isUser && inOrg && user.permissions.delete)
+    val perms = user.permissionsIn(orgId)
+    val canCreate = managesOrg || perms.create
+    val canUpdate = managesOrg || perms.update
+    val canDelete = managesOrg || perms.delete
 
-    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
     var menuOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExpenseTransaction?>(null) }
+    var selectedTx by remember { mutableStateOf<ExpenseTransaction?>(null) }
     var showDeleteOrg by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf<TransactionType?>(null) }
+    // Months the user opened/closed, relative to the default (current + previous open).
+    var toggledMonths by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val defaultOpenMonths = remember {
+        val c = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+        val current = Format.monthYear(c.time)
+        c.add(Calendar.MONTH, -1)
+        setOf(current, Format.monthYear(c.time))
+    }
 
     val currency = "INR"
 
@@ -130,14 +170,6 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Categories") },
-                                leadingIcon = { Icon(Icons.Filled.Category, null) },
-                                onClick = {
-                                    menuOpen = false
-                                    navController.navigate(Routes.categories(orgId))
-                                },
-                            )
-                            DropdownMenuItem(
                                 text = { Text("Edit organization") },
                                 leadingIcon = { Icon(Icons.Filled.Edit, null) },
                                 onClick = {
@@ -162,23 +194,48 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
         },
         floatingActionButton = {
             if (canCreate) {
-                FloatingActionButton(onClick = { navController.navigate(Routes.txNew(orgId)) }) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add transaction")
-                }
+                ExtendedFloatingActionButton(
+                    onClick = { navController.navigate(Routes.txNew(orgId)) },
+                    containerColor = fabContainerColor,
+                    contentColor = fabContentColor,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Entry") },
+                )
             }
         },
     ) { padding ->
-        val txs = transactions?.filter { it.monthlyKind == null }
-        val visibleTxs = txs?.filter { tx ->
-            (typeFilter == null || tx.type == typeFilter) &&
-                (query.isBlank() ||
-                    tx.note.contains(query, ignoreCase = true) ||
-                    (tx.categoryId?.let { categoryNames[it] }
-                        ?.contains(query, ignoreCase = true) == true))
+        // Keyed on the real inputs: without this every recomposition (each keystroke
+        // in search) re-filtered and re-grouped the whole ledger on the main thread.
+        val txs = remember(transactions) {
+            transactions?.filter { it.monthlyKind == null }
         }
+        val grouped = remember(txs, query, typeFilter) {
+            txs.orEmpty()
+                .filter { tx ->
+                    (typeFilter == null || tx.type == typeFilter) &&
+                        (query.isBlank() || tx.note.contains(query, ignoreCase = true))
+                }
+                .sortedByDescending { it.date }
+                // Newest first, bucketed by month so the ledger reads like a statement.
+                .groupBy { Format.monthYear(it.date) }
+        }
+        // Header totals cover the whole month, regardless of search/type filter.
+        val monthTotals = remember(txs) {
+            txs.orEmpty().groupBy { Format.monthYear(it.date) }.mapValues { (_, list) ->
+                list.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount } to
+                    list.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+            }
+        }
+        val searching = query.isNotBlank() || typeFilter != null
+
         Column(Modifier.padding(padding).fillMaxSize()) {
-            BalanceHeader(txs.orEmpty(), currency)
-            if (!txs.isNullOrEmpty()) {
+            if (txs == null) {
+                LoadingList(rows = 4)
+                return@Column
+            }
+
+            val hero: @Composable () -> Unit = { LedgerHero(txs) }
+            val filters: @Composable () -> Unit = {
                 TransactionFilterBar(
                     query = query,
                     onQueryChange = { query = it },
@@ -186,37 +243,95 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
                     onTypeChange = { typeFilter = it },
                 )
             }
+
             when {
-                txs == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                txs.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(
-                        "No transactions yet.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                txs.isEmpty() -> {
+                    hero()
+                    EmptyState(
+                        modifier = Modifier.fillMaxSize(),
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        title = "No entries yet",
+                        message = "Record your first credit or debit to start the ledger.",
+                        actionLabel = if (canCreate) "Add entry" else null,
+                        onAction = if (canCreate) {
+                            { navController.navigate(Routes.txNew(orgId)) }
+                        } else {
+                            null
+                        },
                     )
                 }
-                visibleTxs.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    Text(
-                        "No matching transactions.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                grouped.isEmpty() -> {
+                    hero()
+                    filters()
+                    EmptyState(
+                        modifier = Modifier.fillMaxSize(),
+                        icon = Icons.Filled.SearchOff,
+                        title = "Nothing matches",
+                        message = "Try a different search term or clear the type filter.",
                     )
                 }
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(visibleTxs, key = { it.id }) { tx ->
-                        TransactionRow(
-                            tx = tx,
-                            currency = currency,
-                            categoryName = tx.categoryId?.let { categoryNames[it] },
-                            canUpdate = canUpdate,
-                            canDelete = canDelete,
-                            onEdit = { navController.navigate(Routes.txEdit(orgId, tx.id)) },
-                            onDelete = { pendingDelete = tx },
-                        )
+
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = Spacing.fabClearance),
+                ) {
+                    item(key = "hero") { hero() }
+                    item(key = "filters") { filters() }
+                    grouped.forEach { (month, entries) ->
+                        val expanded = searching ||
+                            ((month in defaultOpenMonths) != (month in toggledMonths))
+                        val (credit, debit) = monthTotals[month] ?: (0.0 to 0.0)
+                        item(key = "h:$month") {
+                            MonthHeader(
+                                month = month,
+                                entryCount = entries.size,
+                                credit = credit,
+                                debit = debit,
+                                currency = currency,
+                                expanded = expanded,
+                                collapsible = !searching,
+                                onToggle = {
+                                    toggledMonths = if (month in toggledMonths) {
+                                        toggledMonths - month
+                                    } else {
+                                        toggledMonths + month
+                                    }
+                                },
+                            )
+                        }
+                        if (expanded) items(entries, key = { it.id }) { tx ->
+                            val locked = ReportCalc.periodOf(tx.date) in lockedPeriods
+                            TransactionRow(
+                                tx = tx,
+                                locked = locked,
+                                onClick = { selectedTx = tx },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    selectedTx?.let { tx ->
+        val locked = ReportCalc.periodOf(tx.date) in lockedPeriods
+        TransactionDetailSheet(
+            tx = tx,
+            currency = currency,
+            locked = locked,
+            canUpdate = canUpdate && !locked,
+            canDelete = canDelete && !locked,
+            onDismiss = { selectedTx = null },
+            onEdit = {
+                selectedTx = null
+                navController.navigate(Routes.txEdit(orgId, tx.id))
+            },
+            onDelete = {
+                selectedTx = null
+                pendingDelete = tx
+            },
+        )
     }
 
     pendingDelete?.let { tx ->
@@ -239,23 +354,50 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
     }
 
     if (showDeleteOrg) {
+        val orgName = org?.name.orEmpty()
+        var confirmText by remember { mutableStateOf("") }
+        val confirmed = orgName.isNotBlank() && confirmText.trim() == orgName
+        val txCount = transactions?.size ?: 0
         AlertDialog(
             onDismissRequest = { showDeleteOrg = false },
             title = { Text("Delete organization?") },
             text = {
-                Text(
-                    "\"${org?.name ?: "This organization"}\" will be removed. " +
-                        "Records are kept and can be recovered.",
-                )
+                Column {
+                    Text(
+                        "This removes \"$orgName\"" +
+                            (if (txCount > 0) " and hides its $txCount transaction(s)" else "") +
+                            ". Records are kept and can be recovered by the Site Admin.",
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "To confirm, type the organization name below.",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = confirmText,
+                        onValueChange = { confirmText = it },
+                        singleLine = true,
+                        isError = confirmText.isNotEmpty() && !confirmed,
+                        placeholder = { Text(orgName) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showDeleteOrg = false
-                    scope.launch {
-                        ServiceLocator.organizationRepository.softDelete(orgId)
-                        navController.popBackStack()
-                    }
-                }) { Text("Delete") }
+                TextButton(
+                    enabled = confirmed,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    onClick = {
+                        showDeleteOrg = false
+                        scope.launch {
+                            ServiceLocator.organizationRepository.softDelete(orgId)
+                            navController.popBackStack()
+                        }
+                    },
+                ) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteOrg = false }) { Text("Cancel") }
@@ -265,27 +407,326 @@ fun OrgDetailScreen(user: AppUser, orgId: String, navController: NavController) 
 }
 
 @Composable
-private fun BalanceHeader(txs: List<ExpenseTransaction>, currency: String) {
-    val credit = txs.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
-    val debit = txs.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
-    val balance = credit - debit
-    Card(Modifier.fillMaxWidth().padding(16.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Balance", style = MaterialTheme.typography.labelMedium)
-            Text(
-                Format.money(balance, currency),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Column {
-                    Text("Credits", style = MaterialTheme.typography.labelSmall)
-                    Text(Format.money(credit, currency), color = CreditColor)
+private fun LedgerHero(txs: List<ExpenseTransaction>) {
+    val totals = remember(txs) {
+        val credit = txs.filter { it.type == TransactionType.CREDIT }.sumOf { it.amount }
+        val debit = txs.filter { it.type == TransactionType.DEBIT }.sumOf { it.amount }
+        credit - debit
+    }
+    BalanceHero(
+        title = "Current balance",
+        balance = totals,
+        caption = "${txs.size} entr${if (txs.size == 1) "y" else "ies"} recorded",
+        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md),
+    )
+}
+
+@Composable
+private fun MonthHeader(
+    month: String,
+    entryCount: Int,
+    credit: Double,
+    debit: Double,
+    currency: String,
+    expanded: Boolean,
+    collapsible: Boolean,
+    onToggle: () -> Unit,
+) {
+    val net = credit - debit
+    val finance = MaterialTheme.finance
+    val colors = MaterialTheme.colorScheme
+    val muted = colors.onSurfaceVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = Spacing.screen,
+                end = Spacing.screen,
+                top = Spacing.lg,
+                bottom = Spacing.xs,
+            ),
+        shape = MaterialTheme.shapes.medium,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+    ) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(colors.primary),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(enabled = collapsible, onClick = onToggle)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    month,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "$entryCount entr${if (entryCount == 1) "y" else "ies"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted,
+                )
+                if (collapsible) {
+                    Icon(
+                        if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse $month" else "Expand $month",
+                        tint = muted,
+                        modifier = Modifier
+                            .padding(start = Spacing.xs)
+                            .size(20.dp),
+                    )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Debits", style = MaterialTheme.typography.labelSmall)
-                    Text(Format.money(debit, currency), color = DebitColor)
+            }
+            Spacer(Modifier.height(Spacing.sm))
+            Row {
+                MonthFigure(
+                    label = "Credit",
+                    value = "+" + Format.money(credit, currency),
+                    color = finance.credit,
+                    modifier = Modifier.weight(1f),
+                )
+                MonthFigure(
+                    label = "Debit",
+                    value = "\u2212" + Format.money(debit, currency),
+                    color = finance.debit,
+                    modifier = Modifier.weight(1f),
+                )
+                MonthFigure(
+                    label = "Net",
+                    value = (if (net >= 0) "+" else "\u2212") +
+                        Format.money(kotlin.math.abs(net), currency),
+                    color = if (net >= 0) finance.credit else finance.debit,
+                    modifier = Modifier.weight(1f),
+                    alignEnd = true,
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun MonthFigure(
+    label: String,
+    value: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    alignEnd: Boolean = false,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TransactionRow(
+    tx: ExpenseTransaction,
+    locked: Boolean,
+    onClick: () -> Unit,
+) {
+    val finance = MaterialTheme.finance
+    val isCredit = tx.type == TransactionType.CREDIT
+    val accent = if (isCredit) finance.credit else finance.debit
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (isCredit) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(
+                Modifier
+                    .padding(start = Spacing.md)
+                    .weight(1f),
+            ) {
+                Text(
+                    tx.note.ifBlank { if (isCredit) "Credit" else "Debit" },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    Format.date(tx.date),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            if (locked) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = "Month finalised",
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier
+                        .padding(end = Spacing.sm)
+                        .size(14.dp),
+                )
+            }
+            AmountText(amount = tx.amount, type = tx.type)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(start = Spacing.xs),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransactionDetailSheet(
+    tx: ExpenseTransaction,
+    currency: String,
+    locked: Boolean,
+    canUpdate: Boolean,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val finance = MaterialTheme.finance
+    val isCredit = tx.type == TransactionType.CREDIT
+    val accent = if (isCredit) finance.credit else finance.debit
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.xl)
+                .padding(bottom = Spacing.xxl),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isCredit) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(Spacing.lg))
+                Column {
+                    Text(
+                        if (isCredit) "Money in" else "Money out",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        (if (isCredit) "+" else "\u2212") + Format.money(tx.amount, currency),
+                        style = MoneyLarge,
+                        color = accent,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.xl))
+            HorizontalDivider()
+
+            DetailRow("Date", Format.longDate(tx.date))
+            DetailRow("Details", tx.note.ifBlank { "\u2014" })
+
+            if (locked) {
+                Spacer(Modifier.height(Spacing.lg))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(Spacing.md))
+                    Text(
+                        "${Format.monthYear(tx.date)} has been finalised, so this entry " +
+                            "can't be changed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (canUpdate || canDelete) {
+                Spacer(Modifier.height(Spacing.xl))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    if (canUpdate) {
+                        Button(onClick = onEdit, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Edit, contentDescription = null)
+                            Spacer(Modifier.width(Spacing.sm))
+                            Text("Edit")
+                        }
+                    }
+                    if (canDelete) {
+                        OutlinedButton(
+                            onClick = onDelete,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = null)
+                            Spacer(Modifier.width(Spacing.sm))
+                            Text("Delete")
+                        }
+                    }
                 }
             }
         }
@@ -293,68 +734,22 @@ private fun BalanceHeader(txs: List<ExpenseTransaction>, currency: String) {
 }
 
 @Composable
-private fun TransactionRow(
-    tx: ExpenseTransaction,
-    currency: String,
-    categoryName: String?,
-    canUpdate: Boolean,
-    canDelete: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val isCredit = tx.type == TransactionType.CREDIT
-    var rowMenu by remember { mutableStateOf(false) }
+private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = canUpdate, onClick = onEdit)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = Spacing.md),
     ) {
-        Icon(
-            if (isCredit) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-            contentDescription = null,
-            tint = if (isCredit) CreditColor else DebitColor,
-        )
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(
-                categoryName ?: (if (isCredit) "Credit" else "Debit"),
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (tx.note.isNotBlank()) {
-                Text(tx.note, style = MaterialTheme.typography.bodySmall)
-            }
-            Text(
-                Format.date(tx.date),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         Text(
-            (if (isCredit) "+" else "-") + Format.money(tx.amount, currency),
-            color = if (isCredit) CreditColor else DebitColor,
-            fontWeight = FontWeight.Bold,
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(96.dp),
         )
-        if (canUpdate || canDelete) {
-            IconButton(onClick = { rowMenu = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Options")
-            }
-            DropdownMenu(expanded = rowMenu, onDismissRequest = { rowMenu = false }) {
-                if (canUpdate) DropdownMenuItem(
-                    text = { Text("Edit") },
-                    onClick = { rowMenu = false; onEdit() },
-                )
-                if (canDelete) DropdownMenuItem(
-                    text = { Text("Delete") },
-                    onClick = { rowMenu = false; onDelete() },
-                )
-            }
-        }
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
-
-private val CreditColor = Color(0xFF1B873F)
-private val DebitColor = Color(0xFFC62828)
 
 @Composable
 private fun TransactionFilterBar(
@@ -363,34 +758,40 @@ private fun TransactionFilterBar(
     typeFilter: TransactionType?,
     onTypeChange: (TransactionType?) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen)) {
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            label = { Text("Search note or category") },
+            placeholder = { Text("Search entries") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(8.dp))
-        Row {
+        Spacer(Modifier.height(Spacing.sm))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             FilterChip(
                 selected = typeFilter == null,
                 onClick = { onTypeChange(null) },
                 label = { Text("All") },
             )
-            Spacer(Modifier.width(8.dp))
-            FilterChip(
-                selected = typeFilter == TransactionType.DEBIT,
-                onClick = { onTypeChange(TransactionType.DEBIT) },
-                label = { Text("Debit") },
-            )
-            Spacer(Modifier.width(8.dp))
             FilterChip(
                 selected = typeFilter == TransactionType.CREDIT,
                 onClick = { onTypeChange(TransactionType.CREDIT) },
-                label = { Text("Credit") },
+                label = { Text("Money in") },
+            )
+            FilterChip(
+                selected = typeFilter == TransactionType.DEBIT,
+                onClick = { onTypeChange(TransactionType.DEBIT) },
+                label = { Text("Money out") },
             )
         }
-        Spacer(Modifier.height(8.dp))
     }
 }

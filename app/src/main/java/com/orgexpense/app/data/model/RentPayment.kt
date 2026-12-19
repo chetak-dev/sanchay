@@ -19,6 +19,8 @@ data class RentPayment(
     val mode: String = "",
     /** Free-text remarks for this payment. */
     val note: String = "",
+    /** Receipt number such as SAN-2026-0042, issued by the web app; empty until issued. */
+    val receiptNo: String = "",
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "tenantId" to tenantId,
@@ -40,6 +42,7 @@ data class RentPayment(
             createdBy = doc.getString("createdBy") ?: "",
             mode = doc.getString("mode") ?: "",
             note = doc.getString("note") ?: "",
+            receiptNo = doc.getString("receiptNo") ?: "",
         )
     }
 }

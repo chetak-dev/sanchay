@@ -3,6 +3,7 @@ package com.orgexpense.app.ui.members
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,19 +13,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -40,12 +37,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.components.EmptyState
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AdminAccess
 import com.orgexpense.app.data.model.AppUser
 import com.orgexpense.app.data.model.UserPermissions
 import com.orgexpense.app.data.model.UserRole
 import kotlinx.coroutines.launch
+
+/** Deliberately simple: one @, a dot in the domain, no spaces. */
+private val EmailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,14 +58,14 @@ fun InviteScreen(user: AppUser, navController: NavController) {
     var email by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(UserRole.USER) }
     var access by remember { mutableStateOf(AdminAccess.VIEW) }
-    var orgId by remember { mutableStateOf<String?>(null) }
-    var perms by remember { mutableStateOf(UserPermissions(create = true)) }
+    var orgAccess by remember { mutableStateOf<Map<String, UserPermissions>>(emptyMap()) }
     var saving by remember { mutableStateOf(false) }
-    var orgMenu by remember { mutableStateOf(false) }
     var adminOrgIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val orgName = orgs.firstOrNull { it.id == orgId }?.name ?: "Select organization"
-    val emailValid = email.trim().contains("@")
+    val trimmedEmail = email.trim()
+    val emailValid = EmailPattern.matches(trimmedEmail)
+    // Only complain once they have typed something worth judging.
+    val showEmailError = trimmedEmail.isNotEmpty() && !emailValid
 
     Scaffold(
         topBar = {
@@ -79,6 +80,15 @@ fun InviteScreen(user: AppUser, navController: NavController) {
             )
         },
     ) { padding ->
+        if (!user.isSiteAdmin) {
+            EmptyState(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                icon = Icons.Filled.Lock,
+                title = "Members are restricted",
+                message = "Only the Site Admin can invite members.",
+            )
+            return@Scaffold
+        }
         Column(
             Modifier
                 .padding(padding)
@@ -90,6 +100,13 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                 onValueChange = { email = it },
                 label = { Text("Google account email") },
                 singleLine = true,
+                isError = showEmailError,
+                supportingText = {
+                    Text(
+                        if (showEmailError) "Enter a complete email, like name@gmail.com"
+                        else "They must sign in with this exact Google account",
+                    )
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -131,39 +148,14 @@ fun InviteScreen(user: AppUser, navController: NavController) {
 
             if (role == UserRole.USER) {
                 Spacer(Modifier.height(16.dp))
-                ExposedDropdownMenuBox(expanded = orgMenu, onExpandedChange = { orgMenu = it }) {
-                    OutlinedTextField(
-                        value = orgName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Organization") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = orgMenu)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-                    )
-                    ExposedDropdownMenu(orgMenu, { orgMenu = false }) {
-                        orgs.forEach { org ->
-                            DropdownMenuItem(
-                                text = { Text(org.name) },
-                                onClick = { orgId = org.id; orgMenu = false },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                PermSwitch("Can create", perms.create) { perms = perms.copy(create = it) }
-                PermSwitch("Can update", perms.update) { perms = perms.copy(update = it) }
-                PermSwitch("Can delete", perms.delete) { perms = perms.copy(delete = it) }
+                OrgAccessEditor(orgs = orgs, access = orgAccess, onChange = { orgAccess = it })
             }
 
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = {
                     if (saving || !emailValid) return@Button
-                    if (role == UserRole.USER && orgId == null) return@Button
+                    if (role == UserRole.USER && orgAccess.isEmpty()) return@Button
                     if (role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()) return@Button
                     saving = true
                     scope.launch {
@@ -173,8 +165,7 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                                 role = role,
                                 adminAccess = if (role == UserRole.ORG_ADMIN) access else null,
                                 adminOrgIds = if (role == UserRole.ORG_ADMIN) adminOrgIds.toList() else emptyList(),
-                                orgId = if (role == UserRole.USER) orgId else null,
-                                permissions = if (role == UserRole.USER) perms else UserPermissions.NONE,
+                                orgAccess = if (role == UserRole.USER) orgAccess else emptyMap(),
                                 createdBy = user.uid,
                             )
                             navController.popBackStack()
@@ -184,23 +175,12 @@ fun InviteScreen(user: AppUser, navController: NavController) {
                     }
                 },
                 enabled = !saving && emailValid &&
-                    !(role == UserRole.USER && orgId == null) &&
+                    !(role == UserRole.USER && orgAccess.isEmpty()) &&
                     !(role == UserRole.ORG_ADMIN && adminOrgIds.isEmpty()),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "Adding\u2026" else "Add member")
             }
         }
-    }
-}
-
-@Composable
-private fun PermSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

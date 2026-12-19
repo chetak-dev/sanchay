@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Manager — design v2 preview</title>
+<style>
+  :root {
+    --bg:#F4F6F9; --surface:#FFFFFF; --surface-2:#F1F4F8; --border:#E1E6EE; --border-strong:#CBD3DF;
+    --text:#0F172A; --muted:#5B6576; --faint:#8C96A6;
+    --primary:#1F4ED8; --primary-hover:#1A42B8; --primary-soft:#E8EEFD; --on-primary:#FFFFFF;
+    --nav:#0F1F3D; --nav-text:#C8D2E3; --nav-muted:#7E8BA3; --nav-active:#1C335F;
+    --in:#0B8A55; --in-soft:#E3F4EC; --out:#C62F2F; --out-soft:#FBE9E8;
+    --warn:#9A5B00; --warn-soft:#FFF3DA; --info-soft:#E8EEFD;
+    --radius:10px; --shadow:0 1px 2px rgba(15,23,42,.05), 0 1px 3px rgba(15,23,42,.06);
+  }
+  [data-theme="dark"] {
+    --bg:#0B0F17; --surface:#131926; --surface-2:#1A2131; --border:#252E40; --border-strong:#33405A;
+    --text:#E6EAF1; --muted:#98A3B6; --faint:#6B778C;
+    --primary:#7C9BFF; --primary-hover:#93ADFF; --primary-soft:#1C2A4D; --on-primary:#0B0F17;
+    --nav:#0A1222; --nav-text:#C8D2E3; --nav-muted:#6F7C95; --nav-active:#17284A;
+    --in:#3CCB8B; --in-soft:#11281F; --out:#F07B73; --out-soft:#2E1717;
+    --warn:#F0B44C; --warn-soft:#2D2412; --shadow:none;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg);
+         color:var(--text); -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  input { font:inherit; color:inherit; }
+  .num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .in { color:var(--in); } .out { color:var(--out); } .muted { color:var(--muted); } .faint { color:var(--faint); }
+  .grow { flex:1; min-width:0; } .ell { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row { display:flex; align-items:center; gap:10px; }
+  svg.i { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round;
+          stroke-linejoin:round; flex:none; }
+  svg.i.sm { width:16px; height:16px; } svg.i.xs { width:14px; height:14px; }
+
+  /* ---------- Shell (phone first) ---------- */
+  .side { display:none; }
+  .top { position:sticky; top:0; z-index:10; background:var(--surface); border-bottom:1px solid var(--border);
+         height:56px; display:flex; align-items:center; gap:6px; padding:0 8px 0 12px; }
+  .scope { display:flex; align-items:center; gap:10px; min-width:0; flex:1; padding:6px; border-radius:8px; text-align:left; }
+  .scope:hover { background:var(--surface-2); }
+  .logo { width:30px; height:30px; border-radius:8px; background:var(--primary); display:grid; place-items:center; flex:none; }
+  [data-theme="dark"] .logo { background:#2A55E0; }
+  .scope .k { display:block; font-size:11px; color:var(--muted); line-height:1.1; }
+  .scope .n { display:flex; align-items:center; gap:4px; font-weight:650; font-size:15px; }
+  .ib { width:40px; height:40px; border-radius:8px; display:grid; place-items:center; color:var(--muted); position:relative; }
+  .ib:hover { background:var(--surface-2); color:var(--text); }
+  .dot { position:absolute; top:9px; right:9px; width:8px; height:8px; border-radius:50%; background:var(--out);
+         border:2px solid var(--surface); }
+  .page { padding:16px 14px 150px; max-width:1280px; margin:0 auto; }
+  .ptitle { display:none; }
+
+  .bnav { position:fixed; left:0; right:0; bottom:0; z-index:12; background:var(--surface); border-top:1px solid var(--border);
+          display:grid; grid-template-columns:repeat(5,1fr); height:58px; padding-bottom:env(safe-area-inset-bottom); }
+  .bnav button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+                 font-size:10.5px; font-weight:600; color:var(--faint); }
+  .bnav button.on { color:var(--primary); }
+  .cashbar { position:fixed; left:0; right:0; bottom:58px; z-index:11; display:grid; grid-template-columns:1fr 1fr;
+             gap:10px; padding:10px 14px; background:linear-gradient(to top, var(--bg) 70%, transparent); }
+  .cashbar button { height:46px; border-radius:10px; font-weight:700; color:#fff; display:flex; align-items:center;
+                    justify-content:center; gap:6px; letter-spacing:.01em; }
+  .cashbar .bo { background:var(--out); } .cashbar .bi { background:var(--in); }
+  [data-theme="dark"] .cashbar button { color:#0B0F17; }
+
+  /* ---------- Building blocks ---------- */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); }
+  .card-h { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border); }
+  .card-h h4 { margin:0; font-size:14px; font-weight:650; flex:1; }
+  .h-sec { font-size:12px; font-weight:650; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:20px 2px 8px; }
+  .btn { height:36px; padding:0 14px; border-radius:8px; font-weight:600; font-size:13.5px; display:inline-flex;
+         align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
+  .btn.p { background:var(--primary); color:var(--on-primary); } .btn.p:hover { background:var(--primary-hover); }
+  .btn.s { background:var(--surface); border:1px solid var(--border-strong); }
+  .btn.s:hover { background:var(--surface-2); }
+  .btn.t { color:var(--primary); padding:0 8px; } .btn.t:hover { background:var(--primary-soft); }
+  .btn.d { color:var(--out); }
+  .btn.sm { height:30px; padding:0 10px; font-size:12.5px; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .link { color:var(--primary); font-weight:600; font-size:13px; }
+  .tag { display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 8px; border-radius:6px; font-size:11.5px; font-weight:650; }
+  .tag.ok { background:var(--in-soft); color:var(--in); }
+  .tag.due { background:var(--warn-soft); color:var(--warn); }
+  .tag.late { background:var(--out-soft); color:var(--out); }
+  .tag.neu { background:var(--surface-2); color:var(--muted); }
+  .seg { display:inline-flex; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:2px; }
+  .seg button { height:30px; padding:0 12px; border-radius:6px; font-size:13px; font-weight:600; color:var(--muted); }
+  .seg button.on { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+  [data-theme="dark"] .seg button.on { background:var(--border); }
+  .stepper { display:inline-flex; align-items:center; gap:2px; border:1px solid var(--border); border-radius:8px; background:var(--surface); }
+  .stepper button { width:34px; height:34px; display:grid; place-items:center; color:var(--muted); }
+  .stepper button:disabled { opacity:.3; }
+  .stepper span { min-width:96px; text-align:center; font-weight:650; font-size:13.5px; }
+  .toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .search { display:flex; align-items:center; gap:8px; height:36px; padding:0 10px; border-radius:8px; flex:1; min-width:160px;
+            border:1px solid var(--border); background:var(--surface); color:var(--faint); }
+  .search input { border:0; outline:0; background:none; flex:1; min-width:0; color:var(--text); }
+
+  /* KPI */
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi { padding:12px 14px; }
+  .kpi .l { font-size:12px; color:var(--muted); font-weight:550; display:flex; align-items:center; gap:6px; }
+  .kpi .v { font-size:20px; font-weight:750; margin-top:4px; letter-spacing:-.01em; }
+  .kpi .s { font-size:12px; color:var(--muted); margin-top:2px; }
+  .meter { height:6px; border-radius:3px; background:var(--surface-2); overflow:hidden; margin-top:8px; }
+  .meter i { display:block; height:100%; background:var(--in); }
+
+  /* Attention list */
+  .att { display:flex; align-items:center; gap:12px; padding:12px 14px; border-top:1px solid var(--border); width:100%; text-align:left; }
+  .att:first-of-type { border-top:0; }
+  .att:hover { background:var(--surface-2); }
+  .att .ico { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; flex:none; }
+  .att .ico.w { background:var(--warn-soft); color:var(--warn); }
+  .att .ico.r { background:var(--out-soft); color:var(--out); }
+  .att .ico.b { background:var(--primary-soft); color:var(--primary); }
+
+  /* Statement strip */
+  .strip { display:grid; grid-template-columns:repeat(4,1fr); }
+  .strip > div { padding:10px 12px; border-left:1px solid var(--border); min-width:0; }
+  .strip > div:first-child { border-left:0; }
+  .strip .l { font-size:11.5px; color:var(--muted); }
+  .strip .v { font-weight:700; font-size:14.5px; margin-top:2px; }
+
+  /* Cashbook (phone) */
+  .day { margin-top:14px; }
+  .dayh { display:flex; align-items:baseline; gap:8px; padding:0 2px 6px; font-size:12.5px; }
+  .dayh b { font-size:13px; }
+  .dayh .t { margin-left:auto; display:flex; gap:10px; font-weight:600; }
+  .tx { width:100%; display:flex; align-items:center; gap:12px; padding:11px 14px; border-top:1px solid var(--border); text-align:left; }
+  .tx:first-child { border-top:0; }
+  .tx:hover { background:var(--surface-2); }
+  .tx .d { font-weight:600; }
+  .tx .m { font-size:12px; color:var(--faint); }
+  .tx .a { text-align:right; }
+  .tx .a b { display:block; font-size:14.5px; }
+  .tx .a small { font-size:11.5px; color:var(--faint); }
+  .sign { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; flex:none; }
+  .sign.in { background:var(--in-soft); } .sign.out { background:var(--out-soft); }
+
+  /* Tables (tablet/laptop) */
+  table.tb { width:100%; border-collapse:collapse; }
+  .tb th { text-align:left; font-size:11.5px; color:var(--muted); font-weight:650; text-transform:uppercase; letter-spacing:.04em;
+           padding:9px 14px; background:var(--surface-2); border-bottom:1px solid var(--border); position:sticky; top:0; }
+  .tb td { padding:10px 14px; border-top:1px solid var(--border); vertical-align:middle; }
+  .tb tr.click { cursor:pointer; } .tb tr.click:hover td { background:var(--surface-2); }
+  .tb tr.sel td { background:var(--primary-soft) !important; }
+  .tb .r { text-align:right; }
+  .tb tr.sub td { background:var(--surface-2); font-size:12px; color:var(--muted); font-weight:650; padding:7px 14px; }
+
+  /* Reports */
+  .rlist .ritem { width:100%; display:flex; gap:12px; align-items:center; padding:14px; border-top:1px solid var(--border); text-align:left; }
+  .rlist .ritem:first-child { border-top:0; }
+  .rlist .ritem:hover { background:var(--surface-2); }
+  .rlist .ritem.on { background:var(--primary-soft); }
+  .stmt .ln { display:flex; gap:10px; align-items:center; padding:11px 16px; border-top:1px solid var(--border); }
+  .stmt .ln .lab { flex:1; } .stmt .ln .lab small { display:block; font-size:12px; color:var(--muted); }
+  .stmt .ln.tot { background:var(--surface-2); font-weight:700; }
+  .stmt .ln.tot .num { font-size:18px; }
+  .check { display:flex; gap:10px; align-items:center; padding:9px 0; font-size:13.5px; }
+  .check .c { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; flex:none; }
+  .check .c.ok { background:var(--in); color:#fff; } .check .c.no { border:2px solid var(--border-strong); }
+  .bars { display:grid; gap:8px; align-items:end; height:140px; }
+  .bar { display:flex; gap:2px; align-items:end; justify-content:center; height:100%; }
+  .bar i { width:10px; border-radius:2px 2px 0 0; }
+  .bar i.a { background:var(--in); } .bar i.b { background:var(--out); }
+  .blab { display:grid; gap:8px; text-align:center; font-size:11px; color:var(--muted); margin-top:6px; }
+
+  /* Sheet / modal */
+  .scrim { position:fixed; inset:0; background:rgba(10,15,25,.45); z-index:40; display:none; }
+  .scrim.on { display:block; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:41; background:var(--surface); border-radius:16px 16px 0 0;
+           max-height:90vh; overflow:auto; padding:6px 16px 20px; transform:translateY(105%); visibility:hidden;
+           transition:transform .2s ease, visibility 0s .2s; }
+  .sheet.on { transform:none; visibility:visible; transition:transform .2s ease; }
+  .grab { width:36px; height:4px; border-radius:2px; background:var(--border-strong); margin:6px auto 12px; }
+  .sh-h { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+  .sh-h h3 { margin:0; font-size:17px; flex:1; }
+  .f { display:block; margin-bottom:12px; }
+  .f > span { display:block; font-size:12px; font-weight:650; color:var(--muted); margin-bottom:5px; }
+  .inp { width:100%; height:42px; border-radius:8px; border:1px solid var(--border-strong); background:var(--surface); padding:0 12px; outline:0; }
+  .inp:focus, .amt:focus-within { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-soft); }
+  .amt { display:flex; align-items:center; gap:6px; height:58px; border-radius:10px; border:1px solid var(--border-strong); padding:0 14px; }
+  .amt b { font-size:22px; color:var(--faint); }
+  .amt input { border:0; outline:0; background:none; width:100%; font-size:26px; font-weight:750; font-variant-numeric:tabular-nums; }
+  .typ { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+  .typ button { height:40px; border-radius:8px; border:1px solid var(--border-strong); font-weight:650; color:var(--muted);
+                display:flex; align-items:center; justify-content:center; gap:6px; }
+  .typ button.on.o { background:var(--out-soft); border-color:var(--out); color:var(--out); }
+  .typ button.on.i { background:var(--in-soft); border-color:var(--in); color:var(--in); }
+  .chips { display:flex; gap:6px; margin-top:6px; flex-wrap:wrap; }
+  .chips button { height:28px; padding:0 10px; border-radius:6px; background:var(--surface-2); font-size:12.5px; font-weight:600; color:var(--muted); }
+  .chips button.on { background:var(--primary-soft); color:var(--primary); }
+  .acts { display:flex; gap:8px; margin-top:8px; } .acts .btn { flex:1; height:44px; }
+  .note { display:flex; gap:8px; padding:10px 12px; border-radius:8px; background:var(--surface-2); color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .opt { width:100%; display:flex; align-items:center; gap:12px; padding:11px 4px; border-top:1px solid var(--border); text-align:left; }
+  .opt:first-of-type { border-top:0; }
+  .badge { width:34px; height:34px; border-radius:8px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:12.5px; flex:none; }
+  .av { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:var(--surface-2); color:var(--muted); font-weight:700; font-size:12.5px; flex:none; }
+  .menu-pop { position:absolute; right:0; top:44px; width:220px; background:var(--surface); border:1px solid var(--border);
+              border-radius:10px; box-shadow:0 10px 30px rgba(15,23,42,.15); padding:6px; z-index:30; display:none; }
+  .menu-pop.on { display:block; }
+  .menu-pop button { width:100%; display:flex; gap:10px; align-items:center; padding:9px 10px; border-radius:6px; text-align:left; font-weight:550; }
+  .menu-pop button:hover { background:var(--surface-2); }
+  .toast { position:fixed; left:50%; bottom:130px; transform:translate(-50%,12px); opacity:0; visibility:hidden; z-index:60;
+           background:#111827; color:#fff; padding:10px 14px; border-radius:8px; display:flex; gap:14px; align-items:center;
+           font-size:13.5px; transition:.18s; }
+  .toast.on { opacity:1; visibility:visible; transform:translate(-50%,0); }
+  .toast button { color:#93B4FF; font-weight:700; }
+  .wide-only { display:none !important; }
+  .panel { display:none; }
+
+  /* ---------- Tablet ---------- */
+  @media (min-width:768px) {
+    body { display:grid; grid-template-columns:76px 1fr; min-height:100vh; }
+    .side { display:flex; flex-direction:column; gap:4px; align-items:center; padding:12px 8px; background:var(--nav);
+            position:sticky; top:0; height:100vh; }
+    .side .brand { display:flex; align-items:center; gap:10px; margin-bottom:12px; color:#fff; font-weight:700; font-size:16px; }
+    .side .brand span.t, .side .scopebox, .side .user .t { display:none; }
+    .side .nv { width:100%; display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 0; border-radius:8px;
+                color:var(--nav-text); font-size:10.5px; font-weight:600; }
+    .side .nv:hover { background:var(--nav-active); }
+    .side .nv.on { background:var(--nav-active); color:#fff; box-shadow:inset 3px 0 0 #6C8CFF; }
+    .side .user { margin-top:auto; color:var(--nav-text); display:flex; gap:10px; align-items:center; }
+    .side .user .av { background:var(--nav-active); color:#fff; }
+    .bnav, .cashbar { display:none; }
+    .top { height:60px; padding:0 20px; background:var(--bg); border-bottom:0; }
+    .top .logo { display:none; }
+    .page { padding:4px 20px 40px; }
+    .wide-only { display:revert !important; }
+    .phone-only { display:none !important; }
+    .kpis { grid-template-columns:repeat(4,1fr); }
+    .homegrid { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; align-items:start; }
+    .repgrid { display:grid; grid-template-columns:280px 1fr; gap:14px; align-items:start; }
+    .sheet { left:50%; right:auto; top:50%; bottom:auto; width:460px; border-radius:14px; padding:18px 20px;
+             transform:translate(-50%,-46%); opacity:0; transition:.15s; }
+    .sheet.on { transform:translate(-50%,-50%); opacity:1; }
+    .grab { display:none; }
+    .toast { bottom:24px; }
+  }
+
+  /* ---------- Laptop ---------- */
+  @media (min-width:1180px) {
+    body { grid-template-columns:240px 1fr; }
+    .side { align-items:stretch; padding:16px 12px; }
+    .side .brand { padding:2px 6px 8px; }
+    .side .brand span.t, .side .scopebox, .side .user .t { display:block; }
+    .side .scopebox { margin-bottom:10px; }
+    .side .scopebox .scope { width:100%; background:var(--nav-active); color:#fff; border:1px solid #233C6B; }
+    .side .scopebox .scope:hover { background:#203A69; }
+    .side .scopebox .scope .k { color:var(--nav-muted); }
+    .side .scopebox .logo { display:none; }
+    .side .sect { font-size:11px; font-weight:650; color:var(--nav-muted); text-transform:uppercase; letter-spacing:.06em; padding:10px 10px 4px; }
+    .side .nv { flex-direction:row; gap:10px; padding:0 10px; height:38px; font-size:13.5px; font-weight:550; }
+    .side .nv .cnt { margin-left:auto; background:#2B4372; color:#fff; font-size:11px; padding:1px 7px; border-radius:10px; }
+    .side .user { padding:10px 6px 2px; border-top:1px solid #1E3258; }
+    .side .user .t small { display:block; color:var(--nav-muted); font-size:11.5px; }
+    .top .scope { display:none; }
+    .ptitle { display:block; flex:1; }
+    .ptitle h1 { margin:0; font-size:20px; font-weight:700; letter-spacing:-.01em; }
+    .ptitle .crumb { font-size:12.5px; color:var(--muted); }
+    .page { padding:4px 28px 40px; }
+    .cbgrid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }
+    .panel { display:block; position:sticky; top:72px; padding:16px 18px; }
+    .lap-hide { display:none !important; }
+  }
+  @media (max-width:1179px) { .lap-only { display:none !important; } }
+</style>
+</head>
+<body>
+<aside class="side" id="side"></aside>
+<div style="min-width:0">
+  <header class="top" id="top"></header>
+  <main class="page" id="page"></main>
+</div>
+<div class="cashbar" id="cashbar"></div>
+<nav class="bnav" id="bnav"></nav>
+<div class="scrim" id="scrim" data-a="close"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- Icons ---------------- */
+const P = {
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  book:'<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8M8 11h6"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  down:'<path d="m6 9 6 6 6-6"/>', left:'<path d="m15 18-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  up:'<path d="M12 19V5M5 12l7-7 7 7"/>', dn:'<path d="M12 5v14M5 12l7 7 7-7"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  building:'<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3"/>',
+  moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  dl:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>', share:'<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13"/>',
+  wa:'<path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3.2 3.1z"/><path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1.2-1.2 2 1-.4 1.6c-3.5.4-7.8-3.9-7.4-7.4L10.5 7.6l1 2z"/>',
+  receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  logout:'<path d="M15 12H3M7 8l-4 4 4 4M10 4h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-9"/>',
+  file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', alert:'<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+};
+const ic = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24">${P[n]}</svg>`;
+const LOGO = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path stroke-width="2" d="M3.2,10.4 L12,3.4 L20.8,10.4 L20.8,19.4 C20.8,20.3 20.1,21 19.2,21 L4.8,21 C3.9,21 3.2,20.3 3.2,19.4 Z"/><path stroke-width="1.6" d="M12,12 L12,19.6"/><path stroke-width="1.6" d="M14.5,14 C14.5,13 13.4,12.5 12,12.5 C10.6,12.5 9.5,13 9.5,14.2 C9.5,15.3 10.7,15.7 12,16 C13.3,16.3 14.5,16.6 14.5,17.8 C14.5,18.9 13.4,19.4 12,19.4 C10.6,19.4 9.5,18.9 9.5,18"/></svg>`;
+
+/* ---------------- Data ---------------- */
+const TODAY = new Date(2026, 11, 14);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const inr = new Intl.NumberFormat('en-IN', { style:'currency', currency:'INR', maximumFractionDigits:0 });
+const M = v => inr.format(Math.round(Math.abs(v)));
+const SM = v => (v < 0 ? '\u2212' : '') + M(v);
+const PM = v => (v < 0 ? '\u2212' : '+') + M(v);
+const mk = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+const mLab = k => { const [y,m] = k.split('-'); return `${MONL[+m-1]} ${y}`; };
+const mShort = k => { const [y,m] = k.split('-'); return `${MON[+m-1]} ${y}`; };
+const mShift = (k, n) => { const [y,m] = k.split('-').map(Number); return mk(new Date(y, m-1+n, 1)); };
+const dk = d => `${mk(d)}-${String(d.getDate()).padStart(2,'0')}`;
+const iso = d => dk(d);
+const CUR = mk(TODAY);
+
+let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+const OUTN = ['Groceries','Cleaning supplies','Plumber visit','Gas cylinder','Milk (monthly)','Stationery','Generator diesel',
+  'Water tanker','Electrician','Vegetables','Internet bill','Painting work','Security guard salary','Garden maintenance'];
+const INN = ['Donation','Hall booking','Guest room','Prasadam sale','Parking fees','Event sponsorship'];
+const BY = ['Chetak','Ramesh','Anita'];
+
+function makeOrg(id, name, color, tenants) {
+  const entries = [];
+  for (let mo = 6; mo <= 11; mo++) {
+    const days = mo === 11 ? 14 : new Date(2026, mo + 1, 0).getDate();
+    const n = 9 + Math.floor(rnd() * 6);
+    for (let i = 0; i < n; i++) {
+      const isIn = rnd() < 0.33;
+      entries.push({ id:`${id}-${mo}-${i}`, type:isIn ? 'in' : 'out',
+        amount: Math.round((isIn ? 3000 + rnd() * 12000 : 250 + rnd() * 4200) / 10) * 10,
+        note: isIn ? INN[Math.floor(rnd() * INN.length)] : OUTN[Math.floor(rnd() * OUTN.length)],
+        date: new Date(2026, mo, 1 + Math.floor(rnd() * days)), by: BY[Math.floor(rnd() * 3)] });
+    }
+  }
+  const T = tenants.map((t, i) => ({ id:`${id}-t${i}`, name:t, unit:`Room ${101 + i}`, rent:[4500,5000,6000,3800,5500,7000][i % 6],
+    phone:'98765 4' + String(3210 + i * 7).slice(0, 4), since:new Date(2025, (i * 3) % 12, 1), active:true }));
+  const pay = {};
+  for (let mo = 6; mo <= 11; mo++) T.forEach((t, i) => {
+    if (mo < 11 || i < Math.ceil(T.length * 0.55))
+      pay[`${t.id}|2026-${String(mo + 1).padStart(2,'0')}`] = { amount:t.rent, mode:['Cash','UPI','Bank'][i % 3], date:new Date(2026, mo, 2 + i) };
+  });
+  return { id, name, color, entries, tenants:T, pay,
+    locked:new Set(['2026-07','2026-08','2026-09','2026-10']),
+    house:{ '2026-11':12000, '2026-10':12000, '2026-09':12000, '2026-08':12000, '2026-07':12000 },
+    elec:{ '2026-10':1980, '2026-09':2310, '2026-08':2050, '2026-07':2240 } };
+}
+const ORGS = [
+  makeOrg('a', 'Main Building', '#1F4ED8', ['Ramesh Sahu','Anita Das','Prakash Nayak','Sunita Patra','Manoj Behera']),
+  makeOrg('b', 'Guest House', '#0B8A55', ['Kiran Mishra','Deepak Rath','Lata Panda']),
+  makeOrg('c', 'Community Kitchen', '#B45309', ['Suresh Jena','Meera Sahoo']),
+];
+ORGS[0].tenants.push({ id:'a-t9', name:'Bikash Rout', unit:'Room 110', rent:4200, active:false, since:new Date(2024,5,1), endDate:new Date(2026,9,31) });
+
+/* ---------------- Calculations ---------------- */
+const tot = l => l.reduce((t, e) => (t[e.type] += e.amount, t), { in:0, out:0 });
+const bal = (o, before) => o.entries.filter(e => !before || e.date < before).reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), 0);
+const inMonth = (o, k) => o.entries.filter(e => mk(e.date) === k);
+function rent(o, k) {
+  const act = o.tenants.filter(t => t.active);
+  const exp = act.reduce((s, t) => s + t.rent, 0);
+  const col = act.reduce((s, t) => s + (o.pay[`${t.id}|${k}`]?.amount || 0), 0);
+  const due = act.filter(t => !o.pay[`${t.id}|${k}`]);
+  return { exp, col, due };
+}
+function stmt(o, k) {
+  const t = tot(inMonth(o, k)), r = rent(o, k), house = o.house[k] || 0, elec = o.elec[k] || 0;
+  return { rent:r.col, rentExp:r.exp, otherIn:t.in, out:t.out, house, elec, final:r.col - t.out - house - elec };
+}
+function attention(orgs) {
+  const items = [];
+  orgs.forEach(o => {
+    const r = rent(o, CUR);
+    if (r.due.length) items.push({ o, kind:'r', icon:'key', t:`${r.due.length} tenant${r.due.length > 1 ? 's' : ''} yet to pay ${MON[TODAY.getMonth()]} rent`,
+      s:`${M(r.exp - r.col)} outstanding`, go:'rent' });
+    const prev = mShift(CUR, -1);
+    if (!o.locked.has(prev)) {
+      const st = stmt(o, prev), missing = [!st.house && 'house rent', !st.elec && 'electricity bill'].filter(Boolean);
+      items.push({ o, kind:'w', icon:'lock', t:`${mShort(prev)} is not closed yet`,
+        s: missing.length ? `Add ${missing.join(' and ')}, then close the month` : 'Ready to close', go:'reports' });
+    }
+  });
+  return items;
+}
+
+/* ---------------- State ---------------- */
+const S = { scope:null, tab:'home', cbMonth:CUR, cbFilter:'all', q:'', sel:null, form:null,
+            rentView:'collect', rentMonth:CUR, rep:'monthly', repMonth:mShift(CUR, -1), theme:'light', undo:null };
+const $ = id => document.getElementById(id);
+const lap = () => matchMedia('(min-width:1180px)').matches;
+const wide = () => matchMedia('(min-width:768px)').matches;
+const orgsInScope = () => S.scope ? [S.scope] : ORGS;
+
+/* ---------------- Shell ---------------- */
+const NAV = [
+  { id:'home', l:'Home', i:'home' }, { id:'cash', l:'Cashbook', i:'book' }, { id:'rent', l:'Rent', i:'key' },
+  { id:'reports', l:'Reports', i:'chart' }, { id:'more', l:'More', i:'grid' },
+];
+const TITLES = { home:'Home', cash:'Cashbook', rent:'Rent', reports:'Reports', more:'Settings' };
+function scopeBtn() {
+  return `<button class="scope" data-a="scope"><span class="logo">${LOGO}</span>
+    <span class="grow"><span class="k">${S.scope ? 'Organization' : 'Viewing'}</span>
+    <span class="n"><span class="ell">${S.scope ? S.scope.name : 'All organizations'}</span>${ic('down','sm')}</span></span></button>`;
+}
+function shell() {
+  const dueCount = orgsInScope().reduce((s, o) => s + rent(o, CUR).due.length, 0);
+  $('side').innerHTML = `
+    <div class="brand"><span class="logo">${LOGO}</span><span class="t">Manager</span></div>
+    <div class="scopebox">${scopeBtn()}</div>
+    ${NAV.map(n => `<button class="nv ${S.tab === n.id ? 'on' : ''}" data-a="tab" data-v="${n.id}">${ic(n.i)}
+      <span>${n.id === 'more' && lap() ? 'Settings' : n.l}</span>${n.id === 'rent' && dueCount && lap() ? `<span class="cnt">${dueCount}</span>` : ''}</button>`).join('')}
+    <div class="user"><span class="av">CP</span><span class="t">Chetak Pradhan<small>Site Admin</small></span></div>`;
+  $('bnav').innerHTML = NAV.map(n => `<button class="${S.tab === n.id ? 'on' : ''}" data-a="tab" data-v="${n.id}">${ic(n.i)}${n.l}</button>`).join('');
+  const crumb = S.scope ? S.scope.name : 'All organizations';
+  $('top').innerHTML = `${scopeBtn()}
+    <div class="ptitle"><h1>${TITLES[S.tab]}</h1><div class="crumb">${crumb}</div></div>
+    <div style="position:relative" class="wide-only">
+      <button class="btn p" data-a="newmenu">${ic('plus','sm')}New</button>
+      <div class="menu-pop" id="newmenu">
+        <button data-a="addOut">${ic('dn','sm')}Cash out</button><button data-a="addIn">${ic('up','sm')}Cash in</button>
+        <button data-a="tab" data-v="rent">${ic('key','sm')}Collect rent</button>
+        <button data-a="toast" data-m="Add tenant">${ic('users','sm')}Add tenant</button></div></div>
+    <button class="ib" data-a="tab" data-v="home" title="Alerts">${ic('bell')}${attention(orgsInScope()).length ? '<span class="dot"></span>' : ''}</button>
+    <button class="ib" data-a="theme" title="Theme">${ic(S.theme === 'dark' ? 'sun' : 'moon')}</button>`;
+  $('cashbar').innerHTML = S.tab === 'cash' && S.scope
+    ? `<button class="bo" data-a="addOut">${ic('minus','sm')}Cash out</button><button class="bi" data-a="addIn">${ic('plus','sm')}Cash in</button>` : '';
+}
+function render() { shell(); $('page').innerHTML = V[S.tab](); if (S.tab === 'cash' && S.scope) cashList(); }
+
+/* ---------------- Home ---------------- */
+const V = {};
+V.home = () => {
+  const orgs = orgsInScope(), cash = orgs.reduce((s, o) => s + bal(o), 0);
+  const m = orgs.reduce((t, o) => { const x = tot(inMonth(o, CUR)); t.in += x.in; t.out += x.out; return t; }, { in:0, out:0 });
+  const r = orgs.reduce((t, o) => { const x = rent(o, CUR); t.exp += x.exp; t.col += x.col; t.due += x.due.length; return t; }, { exp:0, col:0, due:0 });
+  const att = attention(orgs);
+  const recent = orgs.flatMap(o => o.entries.map(e => ({ ...e, o }))).sort((a, b) => b.date - a.date).slice(0, 6);
+  return `
+  <div class="kpis">
+    <div class="card kpi"><div class="l">Cash balance</div><div class="v num">${SM(cash)}</div><div class="s">${orgs.length > 1 ? orgs.length + ' organizations' : 'All time'}</div></div>
+    <div class="card kpi"><div class="l">${ic('up','xs')}In · ${MON[TODAY.getMonth()]}</div><div class="v num in">${M(m.in)}</div><div class="s">Cash received</div></div>
+    <div class="card kpi"><div class="l">${ic('dn','xs')}Out · ${MON[TODAY.getMonth()]}</div><div class="v num out">${M(m.out)}</div><div class="s">Expenses paid</div></div>
+    <div class="card kpi"><div class="l">${ic('key','xs')}Rent · ${MON[TODAY.getMonth()]}</div><div class="v num">${M(r.col)}</div>
+      <div class="meter"><i style="width:${r.exp ? r.col / r.exp * 100 : 0}%"></i></div><div class="s">of ${M(r.exp)} · ${r.due} pending</div></div>
+  </div>
+  <div class="homegrid" style="margin-top:14px">
+    <div class="card">
+      <div class="card-h"><h4>Needs attention</h4><span class="tag ${att.length ? 'due' : 'ok'}">${att.length || 'All clear'}</span></div>
+      ${att.length ? att.map(a => `<button class="att" data-a="go" data-v="${a.go}" data-o="${a.o.id}">
+        <span class="ico ${a.kind}">${ic(a.icon,'sm')}</span>
+        <span class="grow"><span style="font-weight:600;display:block">${a.t}</span><span class="muted" style="font-size:12.5px">${!S.scope ? a.o.name + ' · ' : ''}${a.s}</span></span>
+        ${ic('right','sm')}</button>`).join('') : '<div style="padding:18px 14px" class="muted">Nothing pending. Nice work.</div>'}
+    </div>
+    <div class="card">
+      <div class="card-h"><h4>${S.scope ? 'Recent entries' : 'Organizations'}</h4>
+        ${S.scope ? `<button class="link" data-a="tab" data-v="cash">Open cashbook</button>` : ''}</div>
+      ${S.scope ? recent.map(e => `<div class="tx" style="cursor:default"><span class="sign ${e.type}">${ic(e.type === 'in' ? 'up' : 'dn','xs')}</span>
+          <span class="grow"><span class="d ell" style="display:block">${e.note}</span><span class="m">${e.date.getDate()} ${MON[e.date.getMonth()]} · by ${e.by}</span></span>
+          <span class="num ${e.type}" style="font-weight:650">${e.type === 'in' ? '+' : '\u2212'}${M(e.amount)}</span></div>`).join('')
+      : ORGS.map(o => { const rr = rent(o, CUR), t = tot(inMonth(o, CUR)); return `
+        <button class="att" data-a="pick" data-o="${o.id}"><span class="badge" style="background:${o.color}">${o.name.split(' ').map(w => w[0]).join('').slice(0,2)}</span>
+          <span class="grow"><span style="font-weight:650;display:block">${o.name}</span>
+          <span class="muted num" style="font-size:12.5px">This month <span class="in">+${M(t.in)}</span> <span class="out">\u2212${M(t.out)}</span>${rr.due.length ? ` · ${rr.due.length} rent due` : ''}</span></span>
+          <span class="num" style="font-weight:700">${SM(bal(o))}</span>${ic('right','sm')}</button>`; }).join('')}
+    </div>
+  </div>`;
+};
+
+/* ---------------- Cashbook ---------------- */
+function needOrg(what) {
+  return `<div class="card"><div class="card-h"><h4>Choose an organization</h4></div>
+    <div style="padding:4px 14px 10px" class="muted">The ${what} is kept separately for each organization.</div>
+    ${ORGS.map(o => `<button class="att" data-a="pick" data-o="${o.id}"><span class="badge" style="background:${o.color}">${o.name.split(' ').map(w => w[0]).join('').slice(0,2)}</span>
+      <span class="grow" style="font-weight:650">${o.name}</span><span class="num muted">${SM(bal(o))}</span>${ic('right','sm')}</button>`).join('')}</div>`;
+}
+V.cash = () => {
+  if (!S.scope) return needOrg('cashbook');
+  const o = S.scope, k = S.cbMonth, start = new Date(+k.slice(0,4), +k.slice(5) - 1, 1);
+  const open = bal(o, start), t = tot(inMonth(o, k)), locked = o.locked.has(k);
+  return `
+  <div class="cbgrid"><div>
+    <div class="toolbar">
+      <div class="stepper"><button data-a="cbm" data-v="-1">${ic('left','sm')}</button><span>${mShort(k)}</span>
+        <button data-a="cbm" data-v="1" ${k >= CUR ? 'disabled' : ''}>${ic('right','sm')}</button></div>
+      ${locked ? `<span class="tag neu">${ic('lock','xs')}Closed</span>` : ''}
+      <label class="search">${ic('search','sm')}<input id="q" placeholder="Search details" value="${S.q}"></label>
+      <div class="seg">${[['all','All'],['in','In'],['out','Out']].map(([v,l]) => `<button class="${S.cbFilter === v ? 'on' : ''}" data-a="cbf" data-v="${v}">${l}</button>`).join('')}</div>
+      <button class="btn s wide-only" data-a="toast" data-m="Statement PDF ready">${ic('dl','sm')}Export</button>
+    </div>
+    <div class="card strip num">
+      <div><div class="l">Opening</div><div class="v">${SM(open)}</div></div>
+      <div><div class="l">Cash in</div><div class="v in">+${M(t.in)}</div></div>
+      <div><div class="l">Cash out</div><div class="v out">\u2212${M(t.out)}</div></div>
+      <div><div class="l">Closing</div><div class="v">${SM(open + t.in - t.out)}</div></div>
+    </div>
+    <div id="cblist"></div>
+  </div>
+  <aside class="card panel" id="panel"></aside></div>`;
+};
+function cashList() {
+  const o = S.scope, k = S.cbMonth, start = new Date(+k.slice(0,4), +k.slice(5) - 1, 1), q = S.q.trim().toLowerCase();
+  const asc = inMonth(o, k).sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
+  let run = bal(o, start); asc.forEach(e => { run += e.type === 'in' ? e.amount : -e.amount; e._bal = run; });
+  const rows = asc.filter(e => (S.cbFilter === 'all' || e.type === S.cbFilter) && (!q || e.note.toLowerCase().includes(q))).reverse();
+  const locked = o.locked.has(k);
+  if (!rows.length) { $('cblist').innerHTML = `<div class="card" style="margin-top:12px;padding:28px;text-align:center"><b>No entries</b><div class="muted">${q || S.cbFilter !== 'all' ? 'Nothing matches your search.' : 'Use Cash in / Cash out to record the first one.'}</div></div>`; panel(); return; }
+  const days = {}; rows.forEach(e => (days[dk(e.date)] ??= []).push(e));
+  if (wide()) {
+    $('cblist').innerHTML = `<div class="card" style="margin-top:12px;overflow:hidden"><table class="tb"><thead><tr>
+      <th>Details</th><th class="r" style="width:120px">In</th><th class="r" style="width:120px">Out</th><th class="r" style="width:130px">Balance</th></tr></thead><tbody>
+      ${Object.entries(days).map(([d, list]) => { const dt = tot(list); return `<tr class="sub"><td>${DOW[list[0].date.getDay()]}, ${list[0].date.getDate()} ${MON[list[0].date.getMonth()]}</td>
+        <td class="r num in">${dt.in ? '+' + M(dt.in) : ''}</td><td class="r num out">${dt.out ? '\u2212' + M(dt.out) : ''}</td><td></td></tr>` +
+        list.map(e => `<tr class="click ${S.sel === e.id ? 'sel' : ''}" data-a="edit" data-v="${e.id}">
+          <td><span style="font-weight:550">${e.note}</span> <span class="faint" style="font-size:12px">· ${e.by}</span>${locked ? ` <span class="faint">${ic('lock','xs')}</span>` : ''}</td>
+          <td class="r num in">${e.type === 'in' ? M(e.amount) : ''}</td><td class="r num out">${e.type === 'out' ? M(e.amount) : ''}</td>
+          <td class="r num muted">${SM(e._bal)}</td></tr>`).join(''); }).join('')}
+      </tbody></table></div>`;
+  } else {
+    $('cblist').innerHTML = Object.entries(days).map(([d, list]) => { const dt = tot(list); return `<div class="day">
+      <div class="dayh"><b>${DOW[list[0].date.getDay()]}, ${list[0].date.getDate()} ${MON[list[0].date.getMonth()]}</b>
+        <span class="t num">${dt.in ? `<span class="in">+${M(dt.in)}</span>` : ''}${dt.out ? `<span class="out">\u2212${M(dt.out)}</span>` : ''}</span></div>
+      <div class="card">${list.map(e => `<button class="tx" data-a="edit" data-v="${e.id}">
+        <span class="sign ${e.type}">${ic(e.type === 'in' ? 'up' : 'dn','xs')}</span>
+        <span class="grow"><span class="d ell" style="display:block">${e.note}</span><span class="m">by ${e.by}${locked ? ' · closed month' : ''}</span></span>
+        <span class="a num"><b class="${e.type}">${e.type === 'in' ? '+' : '\u2212'}${M(e.amount)}</b><small>Bal ${SM(e._bal)}</small></span></button>`).join('')}</div></div>`; }).join('');
+  }
+  panel();
+}
+
+/* ---------------- Entry form ---------------- */
+function formHtml() {
+  const f = S.form, locked = f.id && S.scope.locked.has(mk(f.date)), y = new Date(2026, 11, 13);
+  const dis = locked ? 'disabled' : '';
+  return `<div class="sh-h"><h3>${f.id ? 'Edit entry' : f.type === 'in' ? 'Cash in' : 'Cash out'}</h3>
+      <button class="ib phone-only" data-a="close">${ic('x')}</button></div>
+    ${locked ? `<div class="note">${ic('lock','sm')}<span>${mLab(mk(f.date))} is closed. Reopen it in Reports to change this entry.</span></div>` : ''}
+    <div class="typ"><button class="o ${f.type === 'out' ? 'on' : ''}" data-a="ft" data-v="out" ${dis}>${ic('dn','sm')}Cash out</button>
+      <button class="i ${f.type === 'in' ? 'on' : ''}" data-a="ft" data-v="in" ${dis}>${ic('up','sm')}Cash in</button></div>
+    <label class="f"><span>Amount</span><div class="amt"><b>₹</b><input id="fa" inputmode="decimal" placeholder="0" value="${f.amount || ''}" ${dis}></div></label>
+    <label class="f"><span>Details</span><input class="inp" id="fn" placeholder="${f.type === 'in' ? 'e.g. Donation, Hall booking' : 'e.g. Groceries, Plumber'}" value="${f.note || ''}" ${dis}>
+      ${!locked ? `<div class="chips">${(f.type === 'in' ? INN : OUTN).slice(0, 4).map(n => `<button data-a="fsug" data-v="${n}">${n}</button>`).join('')}</div>` : ''}</label>
+    <label class="f"><span>Date</span><input class="inp" id="fd" type="date" value="${iso(f.date)}" ${dis}>
+      ${!locked ? `<div class="chips"><button class="${iso(f.date) === iso(TODAY) ? 'on' : ''}" data-a="fday" data-v="0">Today</button>
+        <button class="${iso(f.date) === iso(y) ? 'on' : ''}" data-a="fday" data-v="1">Yesterday</button></div>` : ''}</label>
+    ${locked ? '' : f.id
+      ? `<div class="acts"><button class="btn p" data-a="save">Save changes</button></div><div class="acts"><button class="btn d" data-a="del">Delete entry</button></div>
+         <div class="faint" style="font-size:12px;margin-top:6px">Added by ${f.by} on ${f.date.getDate()} ${MON[f.date.getMonth()]}</div>`
+      : `<div class="acts"><button class="btn p" data-a="save">Save</button><button class="btn s" data-a="save" data-again="1">Save & next</button></div>`}`;
+}
+function panel() {
+  if (!lap() || S.tab !== 'cash' || !$('panel')) return;
+  if (!S.form) S.form = { type:'out', amount:'', note:'', date:TODAY };
+  $('panel').innerHTML = formHtml();
+}
+function openForm(e, type) {
+  if (!S.scope) { toast('Choose an organization first'); return; }
+  S.form = e ? { ...e } : { type, amount:'', note:'', date:TODAY }; S.sel = e?.id || null;
+  if (lap() && S.tab === 'cash') { cashList(); $('fa')?.focus(); return; }
+  sheet(formHtml()); setTimeout(() => $('fa')?.focus(), 200);
+}
+function readForm() {
+  if (!$('fa')) return;
+  S.form.amount = parseFloat($('fa').value.replace(/,/g, '')) || 0; S.form.note = $('fn').value.trim();
+  if ($('fd').value) { const [y,m,d] = $('fd').value.split('-').map(Number); S.form.date = new Date(y, m-1, d); }
+}
+function refreshForm() { if (lap() && S.tab === 'cash') panel(); else $('sheet').innerHTML = '<div class="grab"></div>' + formHtml(); }
+
+/* ---------------- Rent ---------------- */
+V.rent = () => {
+  if (!S.scope) return needOrg('rent register');
+  const o = S.scope, k = S.rentMonth, r = rent(o, k), pct = r.exp ? Math.round(r.col / r.exp * 100) : 0;
+  const act = o.tenants.filter(t => t.active), past = o.tenants.filter(t => !t.active);
+  const head = `<div class="toolbar"><div class="seg"><button class="${S.rentView === 'collect' ? 'on' : ''}" data-a="rv" data-v="collect">Collection</button>
+    <button class="${S.rentView === 'tenants' ? 'on' : ''}" data-a="rv" data-v="tenants">Tenants (${act.length})</button></div>
+    <span class="grow"></span>${S.rentView === 'tenants' ? `<button class="btn s" data-a="toast" data-m="Add tenant">${ic('plus','sm')}Add tenant</button>` : ''}</div>`;
+  if (S.rentView === 'tenants') return head + `
+    <div class="card" style="overflow:hidden"><table class="tb"><thead><tr><th>Tenant</th><th class="wide-only">Unit</th><th class="r">Rent</th><th class="r wide-only">Since</th><th class="r">Dues</th></tr></thead><tbody>
+    ${act.map(t => { const dueM = [0,1,2].filter(i => !o.pay[`${t.id}|${mShift(CUR, -i)}`]).length; return `<tr class="click" data-a="toast" data-m="${t.name} – tenant ledger">
+      <td><div class="row"><span class="av">${t.name.split(' ').map(w => w[0]).join('')}</span><span><b>${t.name}</b><div class="faint" style="font-size:12px">${t.phone}</div></span></div></td>
+      <td class="wide-only muted">${t.unit}</td><td class="r num">${M(t.rent)}</td><td class="r wide-only muted">${MON[t.since.getMonth()]} ${t.since.getFullYear()}</td>
+      <td class="r">${dueM ? `<span class="tag due num">${M(dueM * t.rent)}</span>` : '<span class="tag ok">Clear</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="h-sec">Past tenants</div>
+    <div class="card">${past.length ? past.map(t => `<div class="att" style="cursor:default"><span class="av">${t.name.split(' ').map(w => w[0]).join('')}</span>
+      <span class="grow"><b>${t.name}</b><div class="muted" style="font-size:12.5px">${t.unit} · left ${t.endDate.getDate()} ${MON[t.endDate.getMonth()]} ${t.endDate.getFullYear()}</div></span>
+      <button class="btn s sm" data-a="restore" data-v="${t.id}">Restore</button></div>`).join('') : '<div style="padding:14px" class="muted">No past tenants.</div>'}</div>`;
+  const rows = act.slice().sort((a, b) => !!o.pay[`${a.id}|${k}`] - !!o.pay[`${b.id}|${k}`]);
+  return head + `
+  <div class="toolbar"><div class="stepper"><button data-a="rm" data-v="-1">${ic('left','sm')}</button><span>${mShort(k)}</span>
+    <button data-a="rm" data-v="1" ${k >= CUR ? 'disabled' : ''}>${ic('right','sm')}</button></div></div>
+  <div class="kpis">
+    <div class="card kpi"><div class="l">Collected</div><div class="v num in">${M(r.col)}</div><div class="meter"><i style="width:${pct}%"></i></div><div class="s">${pct}% of ${M(r.exp)}</div></div>
+    <div class="card kpi"><div class="l">Outstanding</div><div class="v num ${r.exp - r.col ? 'out' : ''}">${M(r.exp - r.col)}</div><div class="s">${r.due.length} tenant${r.due.length === 1 ? '' : 's'}</div></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    ${rows.map(t => { const p = o.pay[`${t.id}|${k}`], late = !p && k < CUR; return `<div class="att" style="cursor:default">
+      <span class="av">${t.name.split(' ').map(w => w[0]).join('')}</span>
+      <span class="grow"><b class="ell" style="display:block">${t.name}</b><span class="muted num" style="font-size:12.5px">${t.unit} · ${M(t.rent)}${p ? ` · ${p.mode}, ${p.date.getDate()} ${MON[p.date.getMonth()]}` : ''}</span></span>
+      ${p ? `<span class="tag ok">${ic('check','xs')}Paid</span><button class="ib" data-a="toast" data-m="Receipt shared on WhatsApp" title="Send receipt">${ic('receipt','sm')}</button>`
+          : `<span class="tag ${late ? 'late' : 'due'}">${late ? 'Overdue' : 'Due'}</span>
+             <button class="ib" data-a="toast" data-m="Reminder sent on WhatsApp" title="Remind">${ic('wa','sm')}</button>
+             <button class="btn p sm" data-a="collect" data-v="${t.id}">Collect</button>`}</div>`; }).join('')}
+  </div>`;
+};
+
+/* ---------------- Reports ---------------- */
+const REPORTS = [
+  { id:'monthly', t:'Monthly statement', s:'Rent, expenses, bills and final balance', i:'file' },
+  { id:'trend', t:'Income vs expense', s:'Month-by-month for the last 6 months', i:'chart' },
+  { id:'rentrep', t:'Rent collection', s:'Who paid, when and how', i:'key' },
+  { id:'close', t:'Close month', s:'Check and lock a finished month', i:'lock' },
+];
+V.reports = () => {
+  if (!S.scope && S.rep !== 'trend') S.rep = 'trend';
+  const list = `<div class="card rlist">${REPORTS.map(r => `<button class="ritem ${S.rep === r.id ? 'on' : ''}" data-a="rep" data-v="${r.id}" ${!S.scope && r.id !== 'trend' ? 'disabled style="opacity:.45"' : ''}>
+    <span class="att" style="padding:0;border:0;width:auto"><span class="ico b">${ic(r.i,'sm')}</span></span>
+    <span class="grow"><b style="display:block">${r.t}</b><span class="muted" style="font-size:12.5px">${r.s}</span></span>${ic('right','sm')}</button>`).join('')}</div>
+    ${!S.scope ? '<div class="muted" style="font-size:12.5px;margin:8px 4px">Pick an organization for statements and month closing.</div>' : ''}`;
+  return `<div class="repgrid"><div>${list}</div><div id="repbody" style="min-width:0">${repBody()}</div></div>`;
+};
+function monthPicker() {
+  const ms = []; for (let i = 0; i < 6; i++) ms.push(mShift(CUR, -i));
+  return `<div class="toolbar"><div class="stepper"><button data-a="repm" data-v="-1">${ic('left','sm')}</button><span>${mShort(S.repMonth)}</span>
+    <button data-a="repm" data-v="1" ${S.repMonth >= CUR ? 'disabled' : ''}>${ic('right','sm')}</button></div>
+    ${S.scope.locked.has(S.repMonth) ? `<span class="tag neu">${ic('lock','xs')}Closed</span>` : `<span class="tag due">Open</span>`}
+    <span class="grow"></span><button class="btn s" data-a="toast" data-m="PDF downloaded">${ic('dl','sm')}PDF</button>
+    <button class="btn s" data-a="toast" data-m="Shared on WhatsApp">${ic('share','sm')}Share</button></div>`;
+}
+function repBody() {
+  const o = S.scope, k = S.repMonth;
+  if (S.rep === 'trend') {
+    const ms = []; for (let i = 5; i >= 0; i--) ms.push(mShift(CUR, -i));
+    const data = ms.map(m => orgsInScope().reduce((t, x) => { const y = tot(inMonth(x, m)); t.in += y.in; t.out += y.out; return t; }, { k:m, in:0, out:0 }));
+    const max = Math.max(...data.map(d => Math.max(d.in, d.out)), 1);
+    return `<div class="card"><div class="card-h"><h4>Income vs expense</h4><span class="muted" style="font-size:12px">
+      <span class="in">■</span> In &nbsp;<span class="out">■</span> Out</span></div>
+      <div style="padding:14px"><div class="bars" style="grid-template-columns:repeat(6,1fr)">${data.map(d => `<div class="bar"><i class="a" style="height:${d.in / max * 100}%"></i><i class="b" style="height:${d.out / max * 100}%"></i></div>`).join('')}</div>
+      <div class="blab" style="grid-template-columns:repeat(6,1fr)">${data.map(d => `<span>${MON[+d.k.slice(5) - 1]}</span>`).join('')}</div></div>
+      <table class="tb"><thead><tr><th>Month</th><th class="r">In</th><th class="r">Out</th><th class="r">Net</th></tr></thead><tbody>
+      ${data.slice().reverse().map(d => `<tr><td>${mShort(d.k)}</td><td class="r num in">${M(d.in)}</td><td class="r num out">${M(d.out)}</td>
+        <td class="r num" style="font-weight:650">${PM(d.in - d.out)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  if (S.rep === 'rentrep') {
+    const act = o.tenants.filter(t => t.active);
+    return monthPicker() + `<div class="card" style="overflow:hidden"><table class="tb"><thead><tr><th>Tenant</th><th class="r">Rent</th><th class="wide-only">Paid on</th><th class="wide-only">Mode</th><th class="r">Status</th></tr></thead><tbody>
+      ${act.map(t => { const p = o.pay[`${t.id}|${k}`]; return `<tr><td><b>${t.name}</b><div class="faint" style="font-size:12px">${t.unit}</div></td><td class="r num">${M(t.rent)}</td>
+        <td class="wide-only muted">${p ? `${p.date.getDate()} ${MON[p.date.getMonth()]}` : '—'}</td><td class="wide-only muted">${p ? p.mode : '—'}</td>
+        <td class="r">${p ? '<span class="tag ok">Paid</span>' : `<span class="tag ${k < CUR ? 'late' : 'due'}">${k < CUR ? 'Overdue' : 'Due'}</span>`}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  }
+  const st = stmt(o, k), locked = o.locked.has(k);
+  const ln = (lab, sub, v, cls, bill) => `<div class="ln"><span class="lab">${lab}${sub ? `<small>${sub}</small>` : ''}</span>
+    ${bill && !v && !locked ? `<button class="btn s sm" data-a="bill" data-v="${bill}">${ic('plus','xs')}Add</button>` : `<span class="num ${cls}" style="font-weight:600">${v ? (cls === 'out' ? '\u2212' : '') + M(v) : '—'}</span>`}</div>`;
+  const statement = `<div class="card stmt">
+    <div class="card-h"><h4>${o.name} · ${mLab(k)}</h4></div>
+    ${ln('Rent collected', `${M(st.rent)} of ${M(st.rentExp)} expected`, st.rent, 'in')}
+    ${ln('Expenses', 'Cash out in the cashbook', st.out, 'out')}
+    ${ln('House rent paid', '', st.house, 'out', 'house')}
+    ${ln('Electricity bill', '', st.elec, 'out', 'elec')}
+    <div class="ln tot"><span class="lab">Final balance</span><span class="num ${st.final < 0 ? 'out' : 'in'}">${SM(st.final)}</span></div>
+    <div class="ln muted" style="font-size:12.5px"><span class="lab">Other cash in (donations, bookings) — shown in the cashbook, not in this statement</span><span class="num">${M(st.otherIn)}</span></div></div>`;
+  if (S.rep === 'monthly') return monthPicker() + statement;
+  const r = rent(o, k), checks = [
+    ['House rent recorded', !!st.house], ['Electricity bill recorded', !!st.elec], ['All rent collected', !r.due.length],
+  ];
+  const ready = checks[0][1] && checks[1][1];
+  return monthPicker() + `<div class="card" style="padding:14px 16px;margin-bottom:12px">
+    <b>${locked ? `${mLab(k)} is closed` : `Close ${mLab(k)}`}</b>
+    <div class="muted" style="font-size:12.5px;margin:2px 0 8px">${locked ? 'Entries and rent for this month are read-only for everyone.' : 'Closing locks every entry and rent payment in this month so figures can\'t change later.'}</div>
+    ${checks.map(([l, ok]) => `<div class="check"><span class="c ${ok ? 'ok' : 'no'}">${ok ? ic('check','xs') : ''}</span>${l}${!ok && l.startsWith('All rent') ? ' <span class="faint">(optional)</span>' : ''}</div>`).join('')}
+    <div class="acts">${locked ? `<button class="btn s" data-a="lock" data-v="0">Reopen month</button>`
+      : `<button class="btn p" data-a="lock" data-v="1" ${ready ? '' : 'disabled'}>${ic('lock','sm')}Close month</button>`}</div>
+    ${!locked && !ready ? '<div class="muted" style="font-size:12.5px;margin-top:8px">Add the missing bills in the statement below to close this month.</div>' : ''}</div>` + statement;
+}
+
+/* ---------------- More / Settings ---------------- */
+V.more = () => `
+  <div class="h-sec" style="margin-top:4px">Account</div>
+  <div class="card"><div class="att" style="cursor:default"><span class="av">CP</span><span class="grow"><b>Chetak Pradhan</b><div class="muted" style="font-size:12.5px">Site Admin · signed in with Google</div></span></div></div>
+  <div class="h-sec">Administration</div>
+  <div class="card">
+    <button class="att" data-a="toast" data-m="Organizations"><span class="ico b">${ic('building','sm')}</span><span class="grow"><b>Organizations</b><div class="muted" style="font-size:12.5px">Create, rename or archive</div></span>${ic('right','sm')}</button>
+    <button class="att" data-a="toast" data-m="Members & access"><span class="ico b">${ic('users','sm')}</span><span class="grow"><b>Members & access</b><div class="muted" style="font-size:12.5px">Who can use which organization, and what they can do</div></span>${ic('right','sm')}</button>
+    <button class="att" data-a="toast" data-m="Activity log"><span class="ico b">${ic('history','sm')}</span><span class="grow"><b>Activity log</b><div class="muted" style="font-size:12.5px">Every add, edit, delete and month close, with who did it</div></span>${ic('right','sm')}</button>
+  </div>
+  <div class="h-sec">App</div>
+  <div class="card">
+    <button class="att" data-a="theme"><span class="ico b">${ic(S.theme === 'dark' ? 'sun' : 'moon','sm')}</span><span class="grow"><b>Appearance</b><div class="muted" style="font-size:12.5px">${S.theme === 'dark' ? 'Dark' : 'Light'}</div></span></button>
+    <button class="att" data-a="toast" data-m="App lock"><span class="ico b">${ic('shield','sm')}</span><span class="grow"><b>App lock</b><div class="muted" style="font-size:12.5px">Fingerprint when opening the app</div></span></button>
+    <button class="att" data-a="toast" data-m="Signed out"><span class="ico r">${ic('logout','sm')}</span><span class="grow"><b>Sign out</b></span></button>
+  </div>`;
+
+/* ---------------- Sheets & toast ---------------- */
+function sheet(h) { $('sheet').innerHTML = '<div class="grab"></div>' + h; $('sheet').classList.add('on'); $('scrim').classList.add('on'); }
+function close() { $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); if (!(lap() && S.tab === 'cash')) { S.form = null; S.sel = null; } }
+let tt; function toast(m, undo) { $('toast').innerHTML = `<span>${m}</span>${undo ? '<button data-a="undo">Undo</button>' : ''}`; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); }
+function scopeSheet() {
+  sheet(`<div class="sh-h"><h3>Switch organization</h3><button class="ib phone-only" data-a="close">${ic('x')}</button></div>
+    <button class="opt" data-a="pick" data-o=""><span class="badge" style="background:#475569">${ic('grid','sm')}</span>
+      <span class="grow"><b style="display:block">All organizations</b><span class="muted" style="font-size:12.5px">Combined dashboard and trends</span></span>
+      <span class="num" style="font-weight:650">${SM(ORGS.reduce((s, o) => s + bal(o), 0))}</span>${!S.scope ? ic('check','sm') : ''}</button>
+    ${ORGS.map(o => `<button class="opt" data-a="pick" data-o="${o.id}"><span class="badge" style="background:${o.color}">${o.name.split(' ').map(w => w[0]).join('').slice(0,2)}</span>
+      <span class="grow"><b style="display:block">${o.name}</b><span class="muted" style="font-size:12.5px">${rent(o, CUR).due.length} rent due · ${o.tenants.filter(t => t.active).length} tenants</span></span>
+      <span class="num" style="font-weight:650">${SM(bal(o))}</span>${S.scope === o ? `<span style="color:var(--primary)">${ic('check','sm')}</span>` : ''}</button>`).join('')}`);
+}
+function collectSheet(t) {
+  sheet(`<div class="sh-h"><h3>Collect rent</h3><button class="ib phone-only" data-a="close">${ic('x')}</button></div>
+    <div class="note"><span class="av" style="background:var(--surface)">${t.name.split(' ').map(w => w[0]).join('')}</span><span><b style="color:var(--text)">${t.name}</b><br>${t.unit} · ${mLab(S.rentMonth)}</span></div>
+    <label class="f"><span>Amount</span><div class="amt"><b>₹</b><input id="ca" inputmode="decimal" value="${t.rent}"></div></label>
+    <label class="f"><span>Received by</span><div class="seg" id="cm">${['Cash','UPI','Bank'].map((m, i) => `<button class="${i ? '' : 'on'}" data-a="cm" data-v="${m}">${m}</button>`).join('')}</div></label>
+    <label class="f" style="display:flex;gap:8px;align-items:center;font-size:13.5px"><input type="checkbox" checked> Send receipt on WhatsApp</label>
+    <div class="acts"><button class="btn p" data-a="collectSave" data-v="${t.id}">Mark as paid</button></div>`);
+}
+
+/* ---------------- Actions ---------------- */
+const A = {
+  tab: d => { S.tab = d.v; if (!lap()) { S.form = null; S.sel = null; } close(); render(); scrollTo(0, 0); },
+  go: d => { S.scope = ORGS.find(o => o.id === d.o); S.tab = d.v; if (d.v === 'reports') S.rep = 'close'; render(); scrollTo(0, 0); },
+  scope: () => scopeSheet(),
+  pick: d => { S.scope = ORGS.find(o => o.id === d.o) || null; S.form = null; S.sel = null; close(); render(); },
+  theme: () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; render(); },
+  newmenu: (d, e) => { e.stopPropagation(); $('newmenu').classList.toggle('on'); },
+  addOut: () => { $('newmenu')?.classList.remove('on'); openForm(null, 'out'); },
+  addIn: () => { $('newmenu')?.classList.remove('on'); openForm(null, 'in'); },
+  edit: d => openForm(S.scope.entries.find(e => e.id === d.v)),
+  ft: d => { readForm(); S.form.type = d.v; refreshForm(); },
+  fsug: d => { readForm(); S.form.note = d.v; refreshForm(); $('fa')?.focus(); },
+  fday: d => { readForm(); S.form.date = d.v === '0' ? TODAY : new Date(2026, 11, 13); refreshForm(); },
+  save: d => {
+    readForm(); const f = S.form;
+    if (!f.amount) { toast('Enter an amount'); $('fa')?.focus(); return; }
+    if (f.id) Object.assign(S.scope.entries.find(e => e.id === f.id), f);
+    else S.scope.entries.push({ ...f, id:'n' + Date.now(), by:'Chetak', note:f.note || (f.type === 'in' ? 'Cash in' : 'Cash out') });
+    const msg = f.id ? 'Changes saved' : `${f.type === 'in' ? 'Cash in' : 'Cash out'} ${M(f.amount)} saved`;
+    S.cbMonth = mk(f.date);
+    if (d.again) { S.form = { type:f.type, amount:'', note:'', date:f.date }; S.sel = null; if (!lap()) { refreshForm(); setTimeout(() => $('fa')?.focus(), 30); } }
+    else { S.form = null; S.sel = null; close(); }
+    render(); if (d.again && lap()) $('fa')?.focus(); toast(msg);
+  },
+  del: () => { const i = S.scope.entries.findIndex(e => e.id === S.form.id); S.undo = { o:S.scope, e:S.scope.entries.splice(i, 1)[0] };
+               S.form = null; S.sel = null; close(); render(); toast('Entry deleted', true); },
+  undo: () => { if (S.undo) { S.undo.o.entries.push(S.undo.e); S.undo = null; render(); toast('Entry restored'); } },
+  close: () => close(),
+  cbm: d => { S.cbMonth = mShift(S.cbMonth, +d.v); render(); },
+  cbf: d => { S.cbFilter = d.v; render(); },
+  rv: d => { S.rentView = d.v; render(); },
+  rm: d => { S.rentMonth = mShift(S.rentMonth, +d.v); render(); },
+  collect: d => collectSheet(S.scope.tenants.find(t => t.id === d.v)),
+  cm: (d, e) => $('cm').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v)),
+  collectSave: d => { const t = S.scope.tenants.find(x => x.id === d.v);
+    S.scope.pay[`${t.id}|${S.rentMonth}`] = { amount:+$('ca').value || t.rent, mode:$('cm').querySelector('.on').dataset.v, date:TODAY };
+    close(); render(); toast(`${t.name} marked paid · receipt sent`); },
+  restore: d => { S.scope.tenants.find(t => t.id === d.v).active = true; render(); toast('Tenant restored'); },
+  rep: d => { S.rep = d.v; render(); },
+  repm: d => { S.repMonth = mShift(S.repMonth, +d.v); render(); },
+  lock: d => { d.v === '1' ? S.scope.locked.add(S.repMonth) : S.scope.locked.delete(S.repMonth); render(); toast(d.v === '1' ? 'Month closed' : 'Month reopened'); },
+  bill: d => sheet(`<div class="sh-h"><h3>${d.v === 'house' ? 'House rent' : 'Electricity bill'} · ${mShort(S.repMonth)}</h3><button class="ib phone-only" data-a="close">${ic('x')}</button></div>
+    <label class="f"><span>Amount paid</span><div class="amt"><b>₹</b><input id="ba" inputmode="decimal" placeholder="0"></div></label>
+    <div class="acts"><button class="btn p" data-a="billSave" data-v="${d.v}">Save</button></div>`),
+  billSave: d => { const v = parseFloat($('ba').value) || 0; if (!v) { toast('Enter an amount'); return; }
+    S.scope[d.v][S.repMonth] = v; close(); render(); toast('Saved'); },
+  toast: d => toast(d.m + ' (preview)'),
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) { $('newmenu')?.classList.remove('on'); return; }
+  if (el.dataset.a !== 'newmenu') $('newmenu')?.classList.remove('on');
+  e.preventDefault(); A[el.dataset.a]?.(el.dataset, e);
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; cashList(); } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') close();
+  if (e.key === 'Enter' && ['fa','fn'].includes(e.target.id)) A.save({});
+});
+let wasLap = lap(), wasWide = wide();
+addEventListener('resize', () => { if (lap() !== wasLap || wide() !== wasWide) { wasLap = lap(); wasWide = wide(); close(); render(); } });
+render();
+</script>
+</body>
+</html>

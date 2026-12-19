@@ -35,7 +35,7 @@ import com.orgexpense.app.ui.theme.appTopBarColors
 import com.orgexpense.app.ui.ensureOnline
 import com.orgexpense.app.data.ServiceLocator
 import com.orgexpense.app.data.model.AppUser
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,7 +51,12 @@ fun OrgFormScreen(user: AppUser, orgId: String?, navController: NavController) {
 
     LaunchedEffect(orgId) {
         if (orgId != null) {
-            val org = ServiceLocator.organizationRepository.watchById(orgId).first()
+            // Editing is manager-only; the rules reject it anyway, so fail loudly here.
+            if (!user.managesOrg(orgId)) {
+                navController.popBackStack()
+                return@LaunchedEffect
+            }
+            val org = ServiceLocator.organizationRepository.watchById(orgId).firstOrNull()
             if (org != null) {
                 name = org.name
             }

@@ -11,8 +11,11 @@ data class AppUser(
     val adminAccess: AdminAccess? = null,
     /** Organizations an admin is assigned to manage (empty for non-admins). */
     val adminOrgIds: List<String> = emptyList(),
+    /** Legacy single-org fields, kept in step with [orgAccess] for older app versions. */
     val orgId: String? = null,
     val permissions: UserPermissions = UserPermissions.NONE,
+    /** Organizations a regular user belongs to, with their permissions in each. */
+    val orgAccess: Map<String, UserPermissions> = emptyMap(),
     val disabled: Boolean = false,
 ) {
     val isSiteAdmin: Boolean get() = role == UserRole.SITE_ADMIN
@@ -33,7 +36,13 @@ data class AppUser(
 
     /** Can view the given organization. */
     fun canViewOrg(orgId: String): Boolean =
-        isSiteAdmin || (isOrgAdmin && orgId in adminOrgIds) || (isUser && this.orgId == orgId)
+        isSiteAdmin || (isOrgAdmin && orgId in adminOrgIds) || isMemberOf(orgId)
+
+    fun isMemberOf(orgId: String): Boolean = isUser && orgId in orgAccess
+
+    /** A regular user's permissions in [orgId] (none if not a member). */
+    fun permissionsIn(orgId: String): UserPermissions =
+        if (isUser) orgAccess[orgId] ?: UserPermissions.NONE else UserPermissions.NONE
 
     fun toMap(): Map<String, Any?> = mapOf(
         "email" to email,
@@ -43,6 +52,7 @@ data class AppUser(
         "adminOrgIds" to adminOrgIds,
         "orgId" to orgId,
         "permissions" to permissions.toMap(),
+        "orgAccess" to UserPermissions.orgAccessToWire(orgAccess),
         "disabled" to disabled,
     )
 
@@ -52,6 +62,8 @@ data class AppUser(
             val perms = doc.get("permissions") as? Map<String, Any?>
             @Suppress("UNCHECKED_CAST")
             val orgIds = doc.get("adminOrgIds") as? List<String> ?: emptyList()
+            val orgId = doc.getString("orgId")
+            val permissions = UserPermissions.fromMap(perms)
             return AppUser(
                 uid = doc.id,
                 email = doc.getString("email") ?: "",
@@ -59,8 +71,11 @@ data class AppUser(
                 role = UserRole.fromWire(doc.getString("role")),
                 adminAccess = AdminAccess.fromWire(doc.getString("adminAccess")),
                 adminOrgIds = orgIds,
-                orgId = doc.getString("orgId"),
-                permissions = UserPermissions.fromMap(perms),
+                orgId = orgId,
+                permissions = permissions,
+                orgAccess = UserPermissions.parseOrgAccess(
+                    doc.get("orgAccess"), orgId, permissions,
+                ),
                 disabled = doc.getBoolean("disabled") ?: false,
             )
         }

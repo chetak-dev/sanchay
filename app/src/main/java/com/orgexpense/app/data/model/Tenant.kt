@@ -16,6 +16,8 @@ data class Tenant(
     val active: Boolean = true,
     /** Date the tenant was removed (may be backdated). Null while active. */
     val endDate: Date? = null,
+    /** Soft-deleted (added by mistake) rather than offboarded. */
+    val deleted: Boolean = false,
 ) {
     /** First month rent is due, as `YYYY-MM` (derived from [startDate]). */
     val startPeriod: String
@@ -43,6 +45,7 @@ data class Tenant(
                 startDate = start,
                 active = doc.getBoolean("active") ?: true,
                 endDate = doc.getTimestamp("endDate")?.toDate(),
+                deleted = doc.getBoolean("deleted") ?: false,
             )
         }
 

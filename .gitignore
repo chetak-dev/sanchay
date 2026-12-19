@@ -16,3 +16,6 @@
 # Signing — keep private, never commit
 /release.keystore
 /keystore.properties
+
+# Third-party app screenshots used only as local design references
+/design/references/

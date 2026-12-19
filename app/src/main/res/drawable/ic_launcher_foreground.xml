@@ -3,12 +3,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.5" android:scaleY="0.5" android:pivotX="54" android:pivotY="54">
+    <!-- Same mark, scaled and centred inside the 66dp adaptive-icon safe zone. -->
+    <group
+        android:scaleX="3.113"
+        android:scaleY="3.113"
+        android:translateX="16.64"
+        android:translateY="16.63">
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M54,20 C35.2,20 20,35.2 20,54 C20,72.8 35.2,88 54,88 C72.8,88 88,72.8 88,54 C88,35.2 72.8,20 54,20 Z M54,80 C39.6,80 28,68.4 28,54 C28,39.6 39.6,28 54,28 C68.4,28 80,39.6 80,54 C80,68.4 68.4,80 54,80 Z" />
+            android:fillColor="#FF8E97E4"
+            android:pathData="M12,2.4 L1.9,10.8 C1.45,11.2 1.4,11.85 1.78,12.3 C2.16,12.75 2.83,12.8 3.28,12.42 L12,5.2 L20.72,12.42 C21.17,12.8 21.84,12.75 22.22,12.3 C22.6,11.85 22.55,11.2 22.1,10.8 Z" />
         <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M57,38 L51,38 L51,42 C46,43 43,46 43,50.5 C43,56 47,58 52,59.5 C56,60.7 58,61.6 58,64 C58,66 56,67.5 53,67.5 C49.6,67.5 47.5,66 47,63 L42,64 C43,68.5 46,71 51,72 L51,76 L57,76 L57,72 C62,71 65,68 65,63.5 C65,58 61,55.6 55.5,54 C51.5,52.8 50,51.9 50,49.8 C50,48 51.7,46.7 54.3,46.7 C57,46.7 58.6,48 59,50.5 L64,49.5 C63.2,45.5 60.6,43 57,42 Z" />
+            android:fillColor="#FF3B4CCA"
+            android:pathData="M12,6.6 L4,13.2 L4,20.3 C4,21 4.6,21.6 5.3,21.6 L18.7,21.6 C19.4,21.6 20,21 20,20.3 L20,13.2 Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="round"
+            android:pathData="M12,13.6 L12,20.0" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="1.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M14.1,15.2 C14.1,14.45 13.2,14.1 12,14.1 C10.8,14.1 9.9,14.45 9.9,15.35 C9.9,16.25 10.9,16.55 12,16.8 C13.1,17.05 14.1,17.35 14.1,18.25 C14.1,19.15 13.2,19.5 12,19.5 C10.8,19.5 9.9,19.15 9.9,18.4" />
     </group>
 </vector>

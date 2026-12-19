@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">OrgExpense</string>
+    <string name="app_name">Sanchay</string>
+    <string name="app_locked">%1$s is locked</string>
 </resources>

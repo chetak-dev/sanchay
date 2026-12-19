@@ -24,7 +24,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         // App configuration (single Host + OAuth web client for Google sign-in).
         buildConfigField("String", "HOST_EMAIL", "\"chetakkumarpradhan@gmail.com\"")
@@ -35,13 +35,28 @@ android {
         )
     }
 
-    // Per-ABI splits keep each release APK small (well under 10 MB).
+    // "classic" keeps the installed package (native app); "next" installs side by side as "Sanchay" and
+    // opens the live web app (https://sanchay.web.app) full screen.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("classic") { dimension = "edition" }
+        create("next") {
+            dimension = "edition"
+            applicationIdSuffix = ".next"
+            versionCode = 2
+            versionName = "1.1.0"
+            versionNameSuffix = "-next"
+        }
+    }
+
+    // Per-ABI splits keep each release APK small, plus a universal APK that can
+    // be shared directly with users regardless of their device's architecture.
     splits {
         abi {
             isEnable = true
             reset()
             include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 
@@ -115,4 +130,7 @@ dependencies {
     implementation(libs.googleid)
 
     implementation(libs.androidx.biometric)
+
+    // "next" opens the live Sanchay web app full screen (Trusted Web Activity).
+    "nextImplementation"(libs.androidbrowserhelper)
 }

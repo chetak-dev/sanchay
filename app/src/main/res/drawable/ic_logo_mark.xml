@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Roof: one tone lighter than the walls -->
+    <path
+        android:fillColor="#FF8E97E4"
+        android:pathData="M12,2.4 L1.9,10.8 C1.45,11.2 1.4,11.85 1.78,12.3 C2.16,12.75 2.83,12.8 3.28,12.42 L12,5.2 L20.72,12.42 C21.17,12.8 21.84,12.75 22.22,12.3 C22.6,11.85 22.55,11.2 22.1,10.8 Z" />
+    <!-- Walls -->
+    <path
+        android:fillColor="#FF3B4CCA"
+        android:pathData="M12,6.6 L4,13.2 L4,20.3 C4,21 4.6,21.6 5.3,21.6 L18.7,21.6 C19.4,21.6 20,21 20,20.3 L20,13.2 Z" />
+    <!-- Dollar, knocked out of the walls -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:pathData="M12,13.6 L12,20.0" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M14.1,15.2 C14.1,14.45 13.2,14.1 12,14.1 C10.8,14.1 9.9,14.45 9.9,15.35 C9.9,16.25 10.9,16.55 12,16.8 C13.1,17.05 14.1,17.35 14.1,18.25 C14.1,19.15 13.2,19.5 12,19.5 C10.8,19.5 9.9,19.15 9.9,18.4" />
+</vector>

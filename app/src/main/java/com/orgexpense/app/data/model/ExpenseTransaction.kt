@@ -41,6 +41,8 @@ data class ExpenseTransaction(
     val tenantId: String? = null,
     /** For rent payments: the month the rent is for, as `YYYY-MM`. */
     val rentPeriod: String? = null,
+    /** For monthly report expenses: the `YYYY-MM` they belong to; used to enforce report locks. */
+    val period: String? = null,
     /** When set, this is an offline monthly expense shown only in the report. */
     val monthlyKind: MonthlyExpenseKind? = null,
     val note: String = "",
@@ -56,6 +58,7 @@ data class ExpenseTransaction(
         "categoryId" to categoryId,
         "tenantId" to tenantId,
         "rentPeriod" to rentPeriod,
+        "period" to period,
         "monthlyKind" to monthlyKind?.wire,
         "note" to note,
         "date" to Timestamp(date),
@@ -71,6 +74,7 @@ data class ExpenseTransaction(
             categoryId = doc.getString("categoryId"),
             tenantId = doc.getString("tenantId"),
             rentPeriod = doc.getString("rentPeriod"),
+            period = doc.getString("period"),
             monthlyKind = MonthlyExpenseKind.fromWire(doc.getString("monthlyKind")),
             note = doc.getString("note") ?: "",
             date = doc.getTimestamp("date")?.toDate() ?: Date(),

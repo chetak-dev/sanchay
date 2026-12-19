@@ -12,23 +12,38 @@ class OrganizationRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
 ) {
     private val orgs get() = db.collection("organizations")
+    private val allCache = java.util.concurrent.atomic.AtomicReference<Flow<List<Organization>>>()
+    private val byIdCache = java.util.concurrent.ConcurrentHashMap<String, Flow<Organization?>>()
 
-    /** All non-deleted organizations, ordered by name. */
-    fun watchAll(): Flow<List<Organization>> = callbackFlow {
-        val reg = orgs.whereEqualTo("deleted", false).addSnapshotListener { snap, _ ->
-            val list = snap?.documents?.map { Organization.fromSnapshot(it) }
-                ?.sortedBy { it.name.lowercase() }
-                ?: emptyList()
-            trySend(list)
-        }
-        awaitClose { reg.remove() }
+    /** Drops shared listeners so a new sign-in never replays the old user's data. */
+    fun clearCache() {
+        allCache.set(null)
+        byIdCache.clear()
     }
 
-    fun watchById(orgId: String): Flow<Organization?> = callbackFlow {
-        val reg = orgs.document(orgId).addSnapshotListener { snap, _ ->
-            trySend(if (snap != null && snap.exists()) Organization.fromSnapshot(snap) else null)
-        }
-        awaitClose { reg.remove() }
+    /** All non-deleted organizations, ordered by name. */
+    fun watchAll(): Flow<List<Organization>> {
+        allCache.get()?.let { return it }
+        val flow = callbackFlow {
+            val reg = orgs.whereEqualTo("deleted", false).addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.map { Organization.fromSnapshot(it) }
+                    ?.sortedBy { it.name.lowercase() }
+                    ?: emptyList()
+                trySend(list)
+            }
+            awaitClose { reg.remove() }
+        }.shareLatest()
+        // clearCache() can null the reference between the CAS and a re-read.
+        return if (allCache.compareAndSet(null, flow)) flow else (allCache.get() ?: flow)
+    }
+
+    fun watchById(orgId: String): Flow<Organization?> = byIdCache.getOrPut(orgId) {
+        callbackFlow {
+            val reg = orgs.document(orgId).addSnapshotListener { snap, _ ->
+                trySend(if (snap != null && snap.exists()) Organization.fromSnapshot(snap) else null)
+            }
+            awaitClose { reg.remove() }
+        }.shareLatest()
     }
 
     /** Watch a specific set of organizations by id (for org-scoped admins).

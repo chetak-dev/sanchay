@@ -1,0 +1,13 @@
+{
+  "name": "orgexpense-import",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One-off CSV -> Firestore importer for the Manager app.",
+  "main": "import.js",
+  "scripts": {
+    "import": "node import.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}

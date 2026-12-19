@@ -24,6 +24,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,14 +37,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.orgexpense.app.ui.theme.appTopBarColors
+import com.orgexpense.app.ui.theme.finance
 import com.orgexpense.app.data.ServiceLocator
+import com.orgexpense.app.data.model.AppUser
 
-private val PaidGreen = Color(0xFF1B873F)
-private val PendingRed = Color(0xFFC62828)
+private val PaidGreen: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.finance.credit
+
+private val PendingRed: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.finance.debit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RentRollScreen(orgId: String, navController: NavController) {
+fun RentRollScreen(user: AppUser, orgId: String, navController: NavController) {
+    // Rent is admin-only; never subscribe for anyone else.
+    val allowed = user.isSiteAdmin || user.isOrgAdmin
+    LaunchedEffect(allowed) { if (!allowed) navController.popBackStack() }
+    if (!allowed) return
+
     val tenantsState by remember(orgId) {
         ServiceLocator.tenantRepository.watch(orgId)
     }.collectAsStateWithLifecycle(initialValue = null)
