@@ -502,6 +502,168 @@ function readableTables_(docs, now) {
   return [summary].concat(per, [members, about]);
 }
 
+/* ======================================== Sign in with an emailed code ======================================== */
+// Deployed as a web app (Execute as: me, Who has access: Anyone). The Sanchay sign-in page posts
+// { action: 'send', email } and then { action: 'verify', email, code } and gets a Firebase custom token back.
+// Needs Script property SIGNIN_SERVICE_ACCOUNT = the JSON key of the project's firebase-adminsdk service account.
+
+const CODE_TTL_SEC = 10 * 60;
+const CODE_MAX_TRIES = 5;
+const CODE_SENDS_PER_HOUR = 5;
+const SENT_REPLY = 'If this email has access to Sanchay, a 6-digit code is on its way. Not received? Check spam, or ask the Site Admin to add you.';
+
+/** Run once after saving the service-account key in Script properties: checks it works. */
+function setupEmailSignIn() {
+  assertSiteAdmin_();
+  const sa = serviceAccount_();
+  if (sa.project_id !== PROJECT_ID) throw new Error('The key is for project ' + sa.project_id + ', expected ' + PROJECT_ID + '.');
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('CODE_SALT')) props.setProperty('CODE_SALT', Utilities.getUuid() + Utilities.getUuid());
+  const found = identity_('/accounts:lookup', { email: [SITE_ADMIN] });
+  Logger.log('Email sign-in is ready. Service account %s can read sign-in accounts (Site Admin found: %s). Now Deploy > New deployment > Web app.',
+    sa.client_email, !!(found.users && found.users.length));
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.action === 'send') out = sendCode_(body.email);
+    else if (body.action === 'verify') out = verifyCode_(body.email, body.code);
+    else out = { ok: false, error: 'Unknown request.' };
+  } catch (err) {
+    console.error(err && err.stack || err);
+    out = { ok: false, error: 'Something went wrong. Please try again in a minute.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function cleanEmail_(email) {
+  const e = String(email || '').trim().toLowerCase();
+  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : '';
+}
+
+function sendCode_(rawEmail) {
+  const email = cleanEmail_(rawEmail);
+  if (!email) return { ok: false, error: 'Enter a valid email address.' };
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sends = Number(cache.get('sends:' + email) || 0);
+    if (sends >= CODE_SENDS_PER_HOUR) return { ok: false, error: 'Too many codes asked for this email. Please try again in an hour.' };
+    cache.put('sends:' + email, String(sends + 1), 3600);
+    // Same answer either way, so the page never reveals who is a member.
+    if (!hasAccess_(email)) return { ok: true, message: SENT_REPLY };
+    const code = newCode_();
+    cache.put('code:' + email, JSON.stringify({ h: codeHash_(email, code), tries: 0, exp: Date.now() + CODE_TTL_SEC * 1000 }), CODE_TTL_SEC);
+    MailApp.sendEmail({
+      to: email, name: 'Sanchay', subject: 'Sanchay sign-in code: ' + code,
+      body: 'Hare Krishna,\n\nYour Sanchay sign-in code is ' + code + '.\nIt works once and expires in 10 minutes.\n\nIf you did not ask for it, ignore this email.\n\nMade with love by ISKCON Brahmapur',
+      htmlBody: '<div style="font-family:Arial,sans-serif;color:#1D2433;max-width:440px">' +
+        '<p>Hare Krishna,</p><p>Your Sanchay sign-in code is</p>' +
+        '<p style="font-size:30px;font-weight:700;letter-spacing:8px;color:#0E4DA4;margin:8px 0 16px">' + code + '</p>' +
+        '<p>It works once and expires in 10 minutes. If you did not ask for it, ignore this email.</p>' +
+        '<p style="color:#8E97A6;font-size:12px">Made with &#10084; by ISKCON Brahmapur</p></div>',
+    });
+    return { ok: true, message: SENT_REPLY };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function verifyCode_(rawEmail, rawCode) {
+  const email = cleanEmail_(rawEmail);
+  const code = String(rawCode || '').replace(/\s/g, '');
+  if (!email || !/^\d{6}$/.test(code)) return { ok: false, error: 'Enter the 6-digit code from the email.' };
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let entry;
+  try {
+    entry = JSON.parse(cache.get('code:' + email) || 'null');
+    if (!entry || entry.exp < Date.now()) return { ok: false, error: 'This code has expired. Ask for a new one.' };
+    if (entry.h !== codeHash_(email, code)) {
+      entry.tries += 1;
+      if (entry.tries >= CODE_MAX_TRIES) { cache.remove('code:' + email); return { ok: false, error: 'Too many wrong tries. Ask for a new code.' }; }
+      cache.put('code:' + email, JSON.stringify(entry), Math.max(1, Math.floor((entry.exp - Date.now()) / 1000)));
+      const left = CODE_MAX_TRIES - entry.tries;
+      return { ok: false, error: 'That code is not right. ' + left + ' tr' + (left === 1 ? 'y' : 'ies') + ' left.' };
+    }
+    cache.remove('code:' + email);
+  } finally {
+    lock.releaseLock();
+  }
+  if (!hasAccess_(email)) return { ok: false, error: 'This email does not have access to Sanchay. Ask the Site Admin to add you.' };
+  return { ok: true, token: customToken_(signInUid_(email)) };
+}
+
+/** Same idea as the app: the Site Admin, an active profile, or a pending invite. */
+function hasAccess_(email) {
+  if (email === SITE_ADMIN) return true;
+  const rows = api_('post', DOCS + ':runQuery', { structuredQuery: { from: [{ collectionId: 'users' }],
+    where: { fieldFilter: { field: { fieldPath: 'email' }, op: 'EQUAL', value: { stringValue: email } } }, limit: 5 } });
+  const now = Date.now();
+  const active = (rows || []).filter(r => r.document).map(r => plainFields_(r.document.fields || {}))
+    .some(u => u.role && u.role !== 'unassigned' && u.disabled !== true && !(u.accessUntil instanceof Date && u.accessUntil.getTime() <= now));
+  if (active) return true;
+  const inv = plainDoc_('invites/' + email);
+  return !!(inv && inv.role && inv.role !== 'unassigned');
+}
+
+function newCode_() {
+  const n = parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000;
+  return ('00000' + n).slice(-6);
+}
+function codeHash_(email, code) {
+  const salt = PropertiesService.getScriptProperties().getProperty('CODE_SALT') || '';
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + email + '|' + code, Utilities.Charset.UTF_8));
+}
+
+function serviceAccount_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('SIGNIN_SERVICE_ACCOUNT');
+  if (!raw) throw new Error('Email sign-in is not set up: add Script property SIGNIN_SERVICE_ACCOUNT (the service-account JSON key).');
+  return JSON.parse(raw);
+}
+const b64url_ = v => Utilities.base64EncodeWebSafe(v).replace(/=+$/, '');
+function signJwt_(claims, sa) {
+  const unsigned = b64url_(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url_(JSON.stringify(claims));
+  return unsigned + '.' + b64url_(Utilities.computeRsaSha256Signature(unsigned, sa.private_key));
+}
+/** OAuth token of the service account, for the Firebase Authentication admin API. */
+function serviceToken_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('saToken');
+  if (hit) return hit;
+  const sa = serviceAccount_(), now = Math.floor(Date.now() / 1000);
+  const assertion = signJwt_({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/identitytoolkit',
+    aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }, sa);
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: assertion } });
+  if (res.getResponseCode() !== 200) throw new Error('Service account sign-in failed: ' + res.getContentText().slice(0, 300));
+  const tok = JSON.parse(res.getContentText()).access_token;
+  cache.put('saToken', tok, 3000);
+  return tok;
+}
+function identity_(path, body) {
+  const res = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/projects/' + PROJECT_ID + path, {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + serviceToken_() } });
+  if (res.getResponseCode() >= 300) throw new Error('Firebase Auth ' + path + ' -> ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  return JSON.parse(res.getContentText() || '{}');
+}
+/** The existing sign-in account for this email (so the same profile and access apply), or a new verified one. */
+function signInUid_(email) {
+  const found = identity_('/accounts:lookup', { email: [email] });
+  if (found.users && found.users.length) return found.users[0].localId;
+  return identity_('/accounts', { email: email, emailVerified: true }).localId;
+}
+function customToken_(uid) {
+  const sa = serviceAccount_(), now = Math.floor(Date.now() / 1000);
+  return signJwt_({ iss: sa.client_email, sub: sa.client_email, uid: uid, iat: now, exp: now + 3600,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit' }, sa);
+}
+
 /* ======================================== Helpers ======================================== */
 
 function api_(method, path, body) {

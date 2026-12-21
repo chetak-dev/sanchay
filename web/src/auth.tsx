@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth';
+import { deleteUser, onAuthStateChanged, signInWithCustomToken, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, google, HOST_EMAIL } from './firebase';
+import { auth, CODE_SIGNIN_URL, db, google, HOST_EMAIL } from './firebase';
 import { bootstrapProfile } from './data';
 import { dayLabel, isExpired, parseUser, type AppUser } from './model';
 import { friendly, Icon, Logo, MadeWith } from './ui';
@@ -21,7 +21,13 @@ export function useAuth(): State {
       if (!fb) { setState({ status: 'signedOut' }); return; }
       setState({ status: 'loading' });
       try {
-        await bootstrapProfile(fb.uid, fb.email ?? '', fb.displayName ?? '', HOST_EMAIL);
+        if (!await bootstrapProfile(fb.uid, fb.email ?? '', fb.displayName ?? '', HOST_EMAIL)) {
+          // Not added yet: remove the sign-in account itself so nothing of it stays behind.
+          const email = fb.email ?? 'This email';
+          await deleteUser(fb).catch(() => signOut(auth));
+          setState({ status: 'signedOut', error: `${email} has not been given access to Sanchay yet. Ask the Site Admin to add you, then sign in again.` });
+          return;
+        }
       } catch (e) {
         setState({ status: 'signedOut', error: friendly(e) }); return;
       }
@@ -44,6 +50,23 @@ export async function signIn(): Promise<string | null> {
     if (code.includes('popup-blocked') || code.includes('operation-not-supported')) { await signInWithRedirect(auth, google); return null; }
     return friendly(e);
   }
+}
+
+type CodeReply = { ok: boolean; error?: string; message?: string; token?: string };
+async function codeApi(body: Record<string, string>): Promise<CodeReply> {
+  try {
+    // text/plain keeps it a simple request (no CORS preflight, which Apps Script cannot answer).
+    const r = await fetch(CODE_SIGNIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    return await r.json() as CodeReply;
+  } catch {
+    return { ok: false, error: 'Could not reach the sign-in service. Check the internet connection and try again.' };
+  }
+}
+export const sendSignInCode = (email: string) => codeApi({ action: 'send', email });
+export async function signInWithCode(email: string, code: string): Promise<string | null> {
+  const r = await codeApi({ action: 'verify', email, code });
+  if (!r.ok || !r.token) return r.error ?? 'Sign-in failed. Please try again.';
+  try { await signInWithCustomToken(auth, r.token); return null; } catch (e) { return friendly(e); }
 }
 /** Signs out and reloads at the root, so no open page, sheet or cached screen survives. */
 export async function logOut() {
@@ -87,8 +110,9 @@ export function SignIn({ error }: { error?: string }) {
         <button className="gbtn" disabled={busy} onClick={async () => { setBusy(true); setErr(await signIn() ?? undefined); setBusy(false); }}>
           <span className="gcirc"><GoogleG /></span>{busy ? 'Signing in…' : 'Sign in with Google'}
         </button>
+        {CODE_SIGNIN_URL && <EmailCode onError={setErr} />}
         {err && <p className="red small center">{err}</p>}
-        <p className="lg-note"><Icon n="lock" s={14} />Secure Google sign-in · only invited members can enter</p>
+        <p className="lg-note"><Icon n="lock" s={14} />Secure sign-in · only invited members can enter</p>
         <ul className="lg-feats">
           {FEATURES.map(f => <li key={f.title}><span className={`fi ${f.tone}`}><Icon n={f.icon} s={20} /></span>
             <span><b>{f.title}</b><small>{f.text}</small></span></li>)}
@@ -97,6 +121,50 @@ export function SignIn({ error }: { error?: string }) {
       </section>
     </div>
   );
+}
+
+/** Second way in: a 6-digit code sent to the email address, typed on any device. */
+function EmailCode({ onError }: { onError: (e: string | undefined) => void }) {
+  const [step, setStep] = useState<'off' | 'email' | 'code'>('off');
+  const [email, setEmail] = useState(() => localStorage.getItem('signinEmail') ?? '');
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    onError(undefined); setBusy(true);
+    const r = await sendSignInCode(email.trim());
+    setBusy(false);
+    if (!r.ok) { onError(r.error); return; }
+    localStorage.setItem('signinEmail', email.trim());
+    setInfo(r.message ?? ''); setCode(''); setStep('code');
+  };
+  const verify = async (c = code) => {
+    onError(undefined); setBusy(true);
+    const e = await signInWithCode(email.trim(), c);
+    setBusy(false);
+    if (e) onError(e);
+  };
+  if (step === 'off') return (<>
+    <div className="lg-or">or</div>
+    <button className="cbtn" onClick={() => setStep('email')}><Icon n="mail" s={18} />Sign in with a code by email</button>
+  </>);
+  return (<div className="mt12">
+    <div className="lg-or">sign in with a code</div>
+    {step === 'email' ? <>
+      <div className="fld"><label>Your email</label><input type="email" inputMode="email" autoComplete="email" value={email} autoFocus
+        onChange={e => setEmail(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && email.trim()) void send(); }} placeholder="name@gmail.com" /></div>
+      <button className="btn b wide" disabled={busy || !email.trim()} onClick={() => void send()}>{busy ? 'Sending\u2026' : 'Email me a code'}</button>
+    </> : <>
+      <p className="faint small">{info}</p>
+      <div className="fld"><label>6-digit code sent to {email}</label>
+        <input className="codein" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} autoFocus
+          onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6) void verify(v); }} /></div>
+      <button className="btn b wide" disabled={busy || code.length !== 6} onClick={() => void verify()}>{busy ? 'Checking\u2026' : 'Sign in'}</button>
+      <div className="row between mt8"><button className="link-btn" onClick={() => setStep('email')}>Change email</button>
+        <button className="link-btn" disabled={busy} onClick={() => void send()}>Send a new code</button></div>
+    </>}
+    <button className="link-btn mt8" onClick={() => { setStep('off'); onError(undefined); }}>Back</button>
+  </div>);
 }
 
 export function Blocked({ email, disabled, ended }: { email: string; disabled: boolean; ended?: Date | null }) {

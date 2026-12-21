@@ -10,7 +10,7 @@ applyTheme();
 function Root() {
   const s = useAuth();
   if (s.status === 'loading') return <Splash />;
-  if (s.status === 'signedOut') return <SignIn error={s.error} />;
+  if (s.status === 'signedOut') return <SignIn key={s.error ?? ''} error={s.error} />;
   if (s.status === 'blocked') return <Blocked email={s.email} disabled={s.disabled} ended={s.ended} />;
   return <App user={s.user} />;
 }

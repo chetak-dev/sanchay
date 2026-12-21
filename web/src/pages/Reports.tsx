@@ -11,16 +11,16 @@ import { openCollect } from './Rent';
 import { catNameOf, openVerify } from './Records';
 
 const REPORTS = [
-  { id: 'monthly', t: 'Monthly statement', i: 'file', c: '#0E4DA4' },
-  { id: 'cash', t: 'Cashbook report', i: 'book', c: '#1877F2' },
+  { id: 'monthly', t: 'Statement & close', i: 'file', c: '#0E4DA4' },
+  { id: 'cash', t: 'Cashbook by category', i: 'book', c: '#1877F2' },
   { id: 'rent', t: 'Rent collection', i: 'key', c: '#F39C12' },
   { id: 'trend', t: 'Income vs expense', i: 'chart', c: '#1E8E3E' },
-  { id: 'close', t: 'Close month', i: 'lock', c: '#8E44AD' },
   { id: 'year', t: 'Financial year', i: 'cal', c: '#00897B' },
 ];
 
 export default function Reports({ s }: { s: Scope }) {
-  const [rep, setRep] = useState(s.report);
+  // "close" is the old separate page; it is now part of the monthly statement.
+  const [rep, setRep] = useState(s.report === 'close' ? 'monthly' : s.report);
   return (
     <div className="wrap pt12">
       <div className="rcards">
@@ -41,7 +41,11 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
   const txs = s.txs ?? [], tenants = s.tenants ?? [], payments = s.payments ?? [];
   const first = useMemo(() => txs.reduce((m, t) => (periodOf(t.date) < m ? periodOf(t.date) : m), cur), [txs, cur]);
   const minP = first > REPORT_FLOOR ? first : REPORT_FLOOR;
-  const [p, setP] = useState(id === 'close' ? shift(cur, -1) < minP ? cur : shift(cur, -1) : cur);
+  const [p, setP] = useState(() => {
+    if (id !== 'monthly') return cur;
+    const prev = shift(cur, -1);
+    return prev >= minP && !s.locks.has(prev) ? prev : cur;
+  });
   const [fy, setFy] = useState(fyOf(cur));
   if (!s.txs || !s.tenants || !s.payments) return <Skeleton kind="report" />;
   const locked = s.locks.has(p);
@@ -111,16 +115,18 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
       {!rows.length ? <div className="card pad16 muted">No records for {fyLabel(fy)}.</div> : <div className="doc printable">
         {head(`Financial year report · ${title}`, <span className="r"><small>Months closed</small><b className="f13">{closedN} of {rows.length}</b></span>)}
         <table><thead><tr><th>Summary</th><th className="r">Amount</th></tr></thead><tbody>
-          {kv('Total collected', money(T.total), 'green')}
+          {kv('Total collected (as in the monthly statements)', money(T.total), 'green')}
           {kv('Expenses (cash out)', `\u2212 ${money(T.exp)}`, 'red')}
           {kv('House rent paid', `\u2212 ${money(T.house)}`, 'red')}
           {kv('Electricity bill', `\u2212 ${money(T.elec)}`, 'red')}
           <tr className="total"><td>Final expenditure</td><td className="r num">{smoney(T.fin)}</td></tr>
-          <tr className="sub"><td>Rent received from devotees (recorded) · due {money(T.expected)}</td><td className="r num">{money(T.got)}</td></tr>
+          <tr className="sub"><td>Rent actually received — payments recorded from devotees (due {money(T.expected)}{T.expected > T.got ? `, still to come ${money(T.expected - T.got)}` : ''})</td><td className="r num">{money(T.got)}</td></tr>
           <tr className="sub"><td>Cashbook: opening {smoney(opening)} · in {money(T.inn)} · out {money(T.exp)}</td><td className="r num">closing {smoney(bal)}</td></tr>
         </tbody></table>
+        <div className="faint small pad16"><b>Total collected</b> is each month's rent figure used in the statement: every active devotee's monthly rent, or the amount an admin entered instead.
+          {' '}<b>Rent received</b> is what devotees have actually paid and was recorded in Sanchay for those months. The two match once everyone has paid.</div>
         <div className="dsec">Month-wise statement</div>
-        <div className="tscroll"><table className="wide-t"><thead><tr><th>Month</th><th className="r">Collected</th><th className="r">Expenses</th><th className="r">House rent</th>
+        <div className="tscroll"><table className="wide-t"><thead><tr><th>Month</th><th className="r">Total collected</th><th className="r">Expenses</th><th className="r">House rent</th>
           <th className="r">Electricity</th><th className="r">Final</th><th className="r">Rent received</th></tr></thead><tbody>
           {rows.map(x => <tr key={x.m}><td className="nowrap">{periodShort(x.m)}{x.closed && <span className="faint"> <Icon n="lock" s={11} /></span>}</td>
             <td className="r num green">{money(x.r.rentTotal)}</td><td className="r num red">{money(x.r.expenses)}</td><td className="r num red">{money(x.r.houseRent)}</td>
@@ -176,25 +182,45 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
   if (id === 'cash') {
     const ledger = ledgerOnly(txs);
     const open = ledger.filter(t => t.date < periodStart(p)).reduce((a, t) => a + (t.type === 'credit' ? t.amount : -t.amount), 0);
-    const list = ledger.filter(t => periodOf(t.date) === p).sort((a, b) => a.date.getTime() - b.date.getTime());
-    let run = open;
-    const rows = list.map(t => ({ t, bal: (run += t.type === 'credit' ? t.amount : -t.amount) }));
+    const list = ledger.filter(t => periodOf(t.date) === p);
     const inn = sumType(list, 'credit'), out = sumType(list, 'debit');
+    const group = (type: 'credit' | 'debit', total: number) => {
+      const by = new Map<string, { n: number; amt: number }>();
+      list.filter(t => t.type === type).forEach(t => {
+        const k = catNameOf(s, t.categoryId) || 'No category';
+        const g = by.get(k) ?? { n: 0, amt: 0 };
+        by.set(k, { n: g.n + 1, amt: g.amt + t.amount });
+      });
+      return [...by.entries()].map(([name, g]) => ({ name, ...g, pct: total ? Math.round(g.amt / total * 100) : 0 })).sort((a, b) => b.amt - a.amt);
+    };
+    const cin = group('credit', inn), cout = group('debit', out);
+    const section = (label: string, rows: typeof cin, total: number, tone: 'green' | 'red') => (<>
+      <tr className="sub"><td colSpan={3}><b>{label}</b></td></tr>
+      {rows.length ? rows.map(r => <tr key={label + r.name}><td>{r.name}<div className="cbar"><i className={tone} style={{ width: `${r.pct}%` }} /></div></td>
+        <td className="r muted nowrap">{r.n} · {r.pct}%</td><td className={`r num ${tone}`}>{money(r.amt)}</td></tr>)
+        : <tr><td colSpan={3} className="muted">None this month</td></tr>}
+      <tr><td><b>Total {label.toLowerCase()}</b></td><td /><td className={`r num strong ${tone}`}>{money(total)}</td></tr>
+    </>);
     return (<>
       {monthBar}
       <div className="doc printable">
-        {head(`Cashbook · ${periodLabel(p)}`)}
-        <div className="tscroll"><table><thead><tr><th>Date</th><th>Details</th><th>Category</th><th className="r">In</th><th className="r">Out</th><th className="r">Balance</th></tr></thead><tbody>
-          <tr className="sub"><td colSpan={5}>Opening balance</td><td className="r num">{smoney(open)}</td></tr>
-          {rows.map(({ t, bal }) => <tr key={t.id}><td className="muted nowrap">{dayLabel(t.date)}</td><td>{t.note}{needsVerify(t) && <span className="vtag">To verify</span>}</td><td className="muted">{catNameOf(s, t.categoryId)}</td>
-            <td className="r num green">{t.type === 'credit' ? money(t.amount) : ''}</td><td className="r num red">{t.type === 'debit' ? money(t.amount) : ''}</td>
-            <td className="r num">{smoney(bal)}</td></tr>)}
-          <tr className="total"><td colSpan={3}>Closing balance</td><td className="r num">{money(inn)}</td><td className="r num">{money(out)}</td><td className="r num">{smoney(open + inn - out)}</td></tr>
+        {head(`Cashbook by category · ${periodLabel(p)}`, <span className="r"><small>Entries</small><b className="f13">{list.length}</b></span>)}
+        <div className="tscroll"><table><thead><tr><th>Category</th><th className="r">Entries · share</th><th className="r">Amount</th></tr></thead><tbody>
+          <tr className="sub"><td colSpan={2}>Opening balance</td><td className="r num">{smoney(open)}</td></tr>
+          {section('Cash in', cin, inn, 'green')}
+          {section('Cash out', cout, out, 'red')}
+          <tr className="total"><td colSpan={2}>Closing balance</td><td className="r num">{smoney(open + inn - out)}</td></tr>
         </tbody></table></div>
+        <div className="faint small pad16">Every single entry is in the Cashbook.{' '}
+          <button className="link-btn no-print" onClick={() => s.go('records')}>Open cashbook</button></div>
       </div>
-      {actions(`${s.org.name} — cashbook ${periodShort(p)}\nOpening ${smoney(open)}\nIn ${money(inn)}\nOut ${money(out)}\nClosing ${smoney(open + inn - out)}`,
-        () => downloadCsv(`${s.org.name} cashbook ${periodShort(p)}.csv`, [['Date', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', ...(VERIFY_ON ? ['Status'] : [])],
-          ...rows.map(({ t, bal }) => [dayLabel(t.date), t.note, catNameOf(s, t.categoryId), t.type === 'credit' ? t.amount : '', t.type === 'debit' ? t.amount : '', Math.round(bal * 100) / 100, ...(VERIFY_ON ? [needsVerify(t) ? 'To verify' : 'Verified'] : [])])]))}
+      {actions(`${s.org.name} — cashbook ${periodShort(p)}\nOpening ${smoney(open)}\n\nCash in ${money(inn)}\n` + cin.map(r => `• ${r.name}: ${money(r.amt)}`).join('\n')
+        + `\n\nCash out ${money(out)}\n` + cout.map(r => `• ${r.name}: ${money(r.amt)}`).join('\n') + `\n\nClosing ${smoney(open + inn - out)}`,
+        () => downloadCsv(`${s.org.name} cashbook by category ${periodShort(p)}.csv`, [['Type', 'Category', 'Entries', 'Amount', 'Share %'],
+          ['Opening balance', '', '', Math.round(open * 100) / 100, ''],
+          ...cin.map(r => ['Cash in', r.name, r.n, r.amt, r.pct]), ['Total cash in', '', '', inn, ''],
+          ...cout.map(r => ['Cash out', r.name, r.n, r.amt, r.pct]), ['Total cash out', '', '', out, ''],
+          ['Closing balance', '', '', Math.round((open + inn - out) * 100) / 100, '']]))}
     </>);
   }
 
@@ -229,27 +255,36 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
   const ended = p < cur;
   const host = s.user.role === 'host';
   const unpaidLine = `${unpaid.length} devotee${unpaid.length > 1 ? 's' : ''} yet to pay ${money(unpaid.reduce((a, t) => a + t.monthlyRent, 0))}`;
-
-  if (id === 'monthly') return <>{monthBar}{statement}{lockBar()}{actions(share)}</>;
+  const done = checks.filter(c => c.ok).length;
 
   return (<>
     {monthBar}
-    <div className="card pad16 mb10">
-      <b>{locked ? `${periodLabel(p)} is closed` : `Close ${periodLabel(p)}`}</b>
-      <div className="faint small mb6">{locked ? 'Entries for this month are read-only. Late rent from devotees can still be recorded.' : 'A month can be closed after it has ended and its bills are recorded. Closing locks the month\u2019s entries; devotees can still pay their rent later.'}</div>
-      {checks.map(c => <div key={c.l} className="chk"><span className={`c ${c.ok ? 'ok' : 'no'}`}>{c.ok && <Icon n="check" s={14} />}</span>
-        <span className="grow">{c.l}</span>{!c.ok && !locked && editable && c.fix && <button className="link-btn" onClick={c.fix}>Add</button>}</div>)}
-      {VERIFY_ON && <div className="chk"><span className={`c ${toVerifyN ? 'info' : 'ok'}`}>{toVerifyN ? <Icon n="alert" s={12} /> : <Icon n="check" s={14} />}</span>
-        <span className="grow">{toVerifyN ? <>{toVerifyN} entr{toVerifyN > 1 ? 'ies' : 'y'} by members not verified<small className="faint block">Verify them, or close anyway and they stay unverified</small></> : 'All entries verified'}</span>
-        {toVerifyN > 0 && s.manages && !locked && <button className="link-btn" onClick={() => openVerify(ui, s, p)}>Review</button>}</div>}
-      <div className="chk"><span className={`c ${unpaid.length ? 'info' : 'ok'}`}>{unpaid.length ? <Icon n="key" s={12} /> : <Icon n="check" s={14} />}</span>
-        <span className="grow">{unpaid.length ? <>{unpaidLine}<small className="faint block">Not required to close — they can pay later</small></> : 'All devotees paid'}</span></div>
-      {unpaid.map(t => <div key={t.id} className="chk sub"><span className="grow ell">{t.name}</span>
-        <span className="num faint small">{money(t.monthlyRent)}</span>
-        {s.manages && <button className="due-btn" onClick={() => openCollect(ui, s, t, p)}>Collect<Icon n="right" s={14} /></button>}</div>)}
+    <div className={`card mclose ${locked ? 'is-closed' : ended ? 'is-due' : 'is-open'}`}>
+      <div className="mh">
+        <span className={`ico soft ${locked ? '' : ended ? 'warn' : ''}`}><Icon n={locked ? 'lock' : 'unlock'} s={20} /></span>
+        <span className="grow"><b>{locked ? `${periodLabel(p)} is closed` : ended ? `${periodLabel(p)} is ready to close` : `${periodLabel(p)} is in progress`}</b>
+          <small className="faint block">{locked ? 'Entries are read-only. Late rent from devotees can still be recorded.'
+            : ended ? 'Record the bills, then close the month to lock its entries.' : 'It can be closed after the month ends.'}</small></span>
+        <span className={`mpill ${locked ? 'ok' : done === checks.length ? 'ok' : 'warn'}`}>{locked ? 'Closed' : `${done} of ${checks.length} done`}</span>
+      </div>
+      {!locked && <div className="mchecks">
+        {checks.map(c => <div key={c.l} className="chk"><span className={`c ${c.ok ? 'ok' : 'no'}`}>{c.ok && <Icon n="check" s={14} />}</span>
+          <span className="grow">{c.l}</span>{!c.ok && editable && c.fix && <button className="link-btn" onClick={c.fix}>Add</button>}</div>)}
+        {VERIFY_ON && <div className="chk"><span className={`c ${toVerifyN ? 'info' : 'ok'}`}>{toVerifyN ? <Icon n="alert" s={12} /> : <Icon n="check" s={14} />}</span>
+          <span className="grow">{toVerifyN ? <>{toVerifyN} entr{toVerifyN > 1 ? 'ies' : 'y'} by members not verified</> : 'All entries verified'}</span>
+          {toVerifyN > 0 && s.manages && <button className="link-btn" onClick={() => openVerify(ui, s, p)}>Review</button>}</div>}
+        <details className="chk unpaid" open={unpaid.length > 0 && unpaid.length <= 3}>
+          <summary><span className={`c ${unpaid.length ? 'info' : 'ok'}`}>{unpaid.length ? <Icon n="key" s={12} /> : <Icon n="check" s={14} />}</span>
+            <span className="grow">{unpaid.length ? <>{unpaidLine}<small className="faint block">Not needed to close — they can pay later</small></> : 'All devotees paid'}</span></summary>
+          {unpaid.map(t => <div key={t.id} className="chk sub"><span className="grow ell">{t.name}</span>
+            <span className="num faint small">{money(t.monthlyRent)}</span>
+            {s.manages && <button className="due-btn" onClick={() => openCollect(ui, s, t, p)}>Collect<Icon n="right" s={14} /></button>}</div>)}
+        </details>
+      </div>}
       {lockBar(true)}
     </div>
     {statement}
+    {actions(share)}
   </>);
 
   function lockBar(big = false) {

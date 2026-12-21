@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction,
+  collection, deleteDoc, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction,
   serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
   type CollectionReference, type DocumentSnapshot, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
@@ -539,14 +539,19 @@ export async function approveRequest(orgId: string, r: OrgRequest, who: Who, ten
 }
 
 /* ---------- Sign-in bootstrap (mirrors UserRepository.loadOrBootstrap) ---------- */
+/** Returns false when this email has no profile and no invite: nothing is written for it. */
 export async function bootstrapProfile(uid: string, email: string, displayName: string, hostEmail: string) {
   const ref = doc(db, 'users', uid);
-  if ((await getDoc(ref)).exists()) return;
+  const mine = await getDoc(ref);
+  if (mine.exists()) {
+    if (mine.get('role') !== 'unassigned' || mine.get('disabled') === true) return true;
+    await deleteDoc(ref);
+  }
   const base = { email, displayName: displayName || email, disabled: false, createdAt: serverTimestamp() };
   if (email.toLowerCase() === hostEmail.toLowerCase()) {
     await setDoc(ref, { ...base, role: 'host', adminAccess: null, adminOrgIds: [], orgId: null,
       permissions: { create: true, update: true, delete: true }, orgAccess: {} });
-    return;
+    return true;
   }
   const invRef = doc(db, 'invites', email.toLowerCase());
   const inv = await getDoc(invRef).catch(() => null);
@@ -556,8 +561,7 @@ export async function bootstrapProfile(uid: string, email: string, displayName: 
     await setDoc(ref, { ...base, role: d.role, adminAccess: d.adminAccess ?? null, adminOrgIds: d.adminOrgIds ?? [],
       orgId: d.orgId ?? null, permissions: d.permissions, orgAccess: d.orgAccess ?? {}, accessUntil: d.accessUntil ?? null });
     await updateDoc(invRef, { status: 'accepted', acceptedUid: uid }).catch(() => undefined);
-    return;
+    return true;
   }
-  await setDoc(ref, { ...base, role: 'unassigned', adminAccess: null, adminOrgIds: [], orgId: null,
-    permissions: { create: false, update: false, delete: false }, orgAccess: {} });
+  return false;
 }

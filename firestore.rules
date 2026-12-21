@@ -48,6 +48,9 @@ service cloud.firestore {
       allow create: if isSignedIn() && myUid() == uid
         && (selfRoleAllowed() || matchesMemberAuth())
         && request.resource.data.get('disabled', false) == false;
+      // A sign-in without access removes its own leftover profile (disabled accounts stay on record).
+      allow delete: if isSignedIn() && myUid() == uid
+        && resource.data.role == 'unassigned' && resource.data.get('disabled', false) == false;
 
       function selfRoleAllowed() {
         return (request.resource.data.role == 'host' && isHost())

@@ -159,6 +159,12 @@ await t('org A without the check closes normally', assertSucceeds(setDoc(doc(as(
 // Profiles can't be edited by their owner after creation (no copying an old invite back)
 await t('a member cannot edit their own profile', assertFails(updateDoc(doc(as(MEMBER), 'users/mem'), { orgAccess: { A: { create: true, update: true, delete: true } } })));
 await t('a member cannot re-enable themselves', assertFails(setDoc(doc(as(MEMBER), 'users/mem'), { role: 'unassigned', disabled: false })));
+await t('a member cannot delete their own profile', assertFails(deleteDoc(doc(as(MEMBER), 'users/mem'))));
+await setDoc(doc(as(HOST), 'users/nobody'), { role: 'unassigned', disabled: false, email: 'nobody@x.com' });
+await setDoc(doc(as(HOST), 'users/offd'), { role: 'unassigned', disabled: true, email: 'offd@x.com' });
+await t('a sign-in without access removes its own leftover profile', assertSucceeds(deleteDoc(doc(as({ uid: 'nobody', email: 'nobody@x.com' }), 'users/nobody'))));
+await t('a disabled account cannot remove its record', assertFails(deleteDoc(doc(as({ uid: 'offd', email: 'offd@x.com' }), 'users/offd'))));
+await t('nobody removes someone else\'s profile', assertFails(deleteDoc(doc(as({ uid: 'nobody', email: 'nobody@x.com' }), 'users/offd'))));
 
 // Entry author + verification
 const MB2 = { uid: 'memb', email: 'memb@x.com' };
