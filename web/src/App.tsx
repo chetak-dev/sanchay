@@ -159,7 +159,7 @@ export default function App({ user }: { user: AppUser }) {
     <div className="rec static"><span className="ico soft"><Icon n="sun" s={20} /></span><span className="grow t">Appearance</span></div>
     <ThemePicker />
     <button className="rec" onClick={() => void loadMore().then(m => m.confirmSignOut(ui))}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
-    <div className="gap" />
+    <MadeWith />
   </>);
 
   const openNew = () => {
@@ -205,7 +205,7 @@ export default function App({ user }: { user: AppUser }) {
         : active === 'records' ? <Records s={scope} />
         : active === 'rent' ? <Rent s={scope} />
         : <Reports s={scope} key={`${scope.org.id}|${report}`} />}
-    </Suspense></main>
+    </Suspense><MadeWith className="foot" /></main>
     <nav className="bnav">
       <div className="brandrow"><Logo size={30} />Sanchay</div>
       {nav.slice(0, half).map(tabBtn)}

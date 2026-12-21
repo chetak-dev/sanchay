@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import {
   currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
 } from '../model';
-import { Icon, InstallCard, MadeWith, Skeleton, useUI } from '../ui';
+import { Icon, InstallCard, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
 import { catNameOf, RecordRow, openRecord, openVerify } from './Records';
 
@@ -74,7 +74,6 @@ export default function Home({ s }: { s: Scope }) {
         {ledger.length > 0 && <button className="more" onClick={() => s.go('records')}>Open cashbook</button>}
       </div>
       <InstallCard />
-      <MadeWith />
     </div>}
   </>);
 }

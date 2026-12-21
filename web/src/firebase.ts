@@ -24,5 +24,3 @@ export const db = initializeFirestore(app, {
 
 /** Same Site Admin account as the Android app and firestore.rules. */
 export const HOST_EMAIL = 'chetakkumarpradhan@gmail.com';
-/** Apps Script web app that emails sign-in codes (tools/backup/Code.gs). Empty = option hidden. */
-export const CODE_SIGNIN_URL = '';

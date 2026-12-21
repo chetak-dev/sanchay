@@ -6,7 +6,7 @@ import {
   useOrgRemoval, useOrgRemovals, usePresence, useUsers, type AccessInput, type AuditItem, type BackupStatus,
 } from '../data';
 import { APPROVALS_ON, dayLabel, initials, isExpired, isoDate, managesOrg, money, timeLabel, type AdminAccess, type AppUser, type Invite, type Org, type Perms, type Role } from '../model';
-import { downloadCsv, Empty, Field, friendly, Icon, InstallCard, MadeWith, SheetBar, Skeleton, TypedConfirm, useUI } from '../ui';
+import { downloadCsv, Empty, Field, friendly, Icon, InstallCard, SheetBar, Skeleton, TypedConfirm, useUI } from '../ui';
 import { describePerms, roleName, type Scope } from '../App';
 import { HOST_EMAIL } from '../firebase';
 
@@ -39,7 +39,6 @@ export function Account({ user, orgs, s, tab = 'me' }: { user: AppUser; orgs: Or
       <div className="card">
         <button className="rec" onClick={() => void confirmSignOut(ui)}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
       </div>
-      <MadeWith />
     </div>}
   </>);
 }
