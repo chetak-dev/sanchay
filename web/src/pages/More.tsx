@@ -110,6 +110,19 @@ export function OrgsSheet({ user, orgs }: { user: AppUser; orgs: Org[] }) {
   const ui = useUI();
   const host = user.role === 'host';
   const [name, setName] = useState('');
+  const [cats, setCats] = useState<string[]>([]);
+  const [catText, setCatText] = useState('');
+  const addCat = (c: string) => {
+    const v = c.trim();
+    if (v && !cats.some(x => x.toLowerCase() === v.toLowerCase())) setCats([...cats, v]);
+    setCatText('');
+  };
+  const create = async () => {
+    if (!cats.length) { ui.toast('Add at least one expense category'); return; }
+    if (!await ui.confirm({ title: `Create ${name.trim()}?`, action: 'Create',
+      message: <>A new organization with its own cashbook, devotees and reports. Categories: <b>{cats.join(', ')}</b>. More can be added later.</> })) return;
+    if (await ui.run(() => createOrg(name, user.uid, cats), `${name.trim()} created`)) { setName(''); setCats([]); }
+  };
   return (<>
     <SheetBar title="Organizations" onClose={ui.close} />
     <div className="sh-body">
@@ -118,11 +131,14 @@ export function OrgsSheet({ user, orgs }: { user: AppUser; orgs: Org[] }) {
         <span><Icon n="tag" s={13} /> Categories</span><span><Icon n="gear" s={13} /> Settings</span><span><Icon n="edit" s={13} /> Rename</span><span><Icon n="trash" s={13} /> Remove</span></div>}
       {host && <>
         <div className="lbl mt16">Add a new organization</div>
-        <div className="row gap8"><div className="fld grow nomb"><label>Name</label><input value={name} onChange={e => setName(e.target.value)} maxLength={80} /></div>
-          <button className="btn b" disabled={!name.trim()} onClick={async () => {
-            if (!await ui.confirm({ title: `Create ${name.trim()}?`, action: 'Create', message: 'A new organization with its own cashbook, devotees and reports.' })) return;
-            if (await ui.run(() => createOrg(name, user.uid), `${name.trim()} created`)) setName('');
-          }}>Add</button></div>
+        <div className="fld"><label>Name</label><input value={name} onChange={e => setName(e.target.value)} maxLength={80} /></div>
+        <div className="lbl">Expense categories <span className="red">*</span></div>
+        {cats.length > 0 && <div className="sugg catpick">{cats.map(c => <button key={c} className="on" onClick={() => setCats(cats.filter(x => x !== c))} aria-label={`Remove ${c}`}>{c} ×</button>)}</div>}
+        <div className="row gap8"><div className="fld grow nomb"><label>Category name</label><input value={catText} maxLength={60} placeholder="e.g. Grocery"
+          onChange={e => setCatText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addCat(catText); }} /></div>
+          <button className="btn o" disabled={!catText.trim()} onClick={() => addCat(catText)}>Add</button></div>
+        <div className="faint small mt8 mb10">At least one is needed; every entry must have a category. More can be added later from <Icon n="tag" s={12} /> Categories.</div>
+        <button className="btn b wide" disabled={!name.trim() || !cats.length} onClick={() => void create()}><Icon n="plus" s={16} />Create organization</button>
       </>}
     </div>
   </>);

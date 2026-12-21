@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   collection, doc, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction,
-  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, addDoc,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
   type CollectionReference, type DocumentSnapshot, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -259,8 +259,13 @@ export const useCategories = (orgId: string | null) => useLive<Category[]>(orgId
 /** Adds the same category to several organizations at once. */
 export async function addCategory(orgIds: string[], name: string, who: Who) {
   const b = writeBatch(db);
-  orgIds.forEach(id => b.set(doc(sub(id, 'categories')), { name: name.trim(), deleted: false, createdBy: who.uid, createdAt: serverTimestamp() }));
+  const ids = orgIds.map(id => {
+    const ref = doc(sub(id, 'categories'));
+    b.set(ref, { name: name.trim(), deleted: false, createdBy: who.uid, createdAt: serverTimestamp() });
+    return ref.id;
+  });
   await b.commit();
+  return ids;
 }
 export const renameCategory = (orgId: string, id: string, name: string) => updateDoc(doc(sub(orgId, 'categories'), id), { name: name.trim(), updatedAt: serverTimestamp() });
 export const setCategoryRemoved = (orgId: string, id: string, removed: boolean) => updateDoc(doc(sub(orgId, 'categories'), id), { deleted: removed, updatedAt: serverTimestamp() });
@@ -414,8 +419,14 @@ export async function setOverride(orgId: string, period: string, total: number |
 const monthName = (p: string) => new Date(+p.slice(0, 4), +p.slice(5) - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
 /* ---------- Organizations ---------- */
-export const createOrg = (name: string, uid: string) =>
-  addDoc(collection(db, 'organizations'), { name: name.trim(), createdBy: uid, deleted: false, createdAt: serverTimestamp() });
+/** A new organization always starts with at least one category. */
+export async function createOrg(name: string, uid: string, categories: string[]) {
+  const b = writeBatch(db);
+  const ref = doc(collection(db, 'organizations'));
+  b.set(ref, { name: name.trim(), createdBy: uid, deleted: false, createdAt: serverTimestamp() });
+  categories.forEach(c => b.set(doc(sub(ref.id, 'categories')), { name: c.trim(), deleted: false, createdBy: uid, createdAt: serverTimestamp() }));
+  await b.commit();
+}
 export const renameOrg = (orgId: string, name: string) => updateDoc(org(orgId), { name: name.trim(), updatedAt: serverTimestamp() });
 export const softDeleteOrg = (orgId: string) => updateDoc(org(orgId), { deleted: true });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
-import { addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
+import { addCategory, addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
   currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON,
   periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
@@ -384,7 +384,16 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
   const [date, setDate] = useState(isoDate(tx?.date ?? new Date()));
   const [cat, setCat] = useState<string | null>(tx?.categoryId ?? null);
   const cats = s.cats.filter(c => !c.deleted || c.id === cat);
-  const needCat = s.cats.some(c => !c.deleted);
+  const hasCats = s.cats.some(c => !c.deleted);
+  const [newCat, setNewCat] = useState<string | null>(null);
+  const addNewCat = async () => {
+    const v = (newCat ?? '').trim();
+    if (!v) return;
+    const dup = s.cats.find(c => !c.deleted && c.name.toLowerCase() === v.toLowerCase());
+    if (dup) { setCat(dup.id); setNewCat(null); return; }
+    let ids: string[] = [];
+    if (await ui.run(async () => { ids = await addCategory([s.org.id], v, whoOf(s)); }, `Category "${v}" added`)) { setCat(ids[0]); setNewCat(null); }
+  };
   const [busy, setBusy] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const ledger = useMemo(() => ledgerOnly(s.txs ?? []), [s.txs]);
@@ -411,7 +420,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
   async function save(again: boolean) {
     const value = parseFloat(amount);
     if (!note.trim()) { ui.toast('Enter the entry name'); return; }
-    if (needCat && !cat) { ui.toast('Choose a category'); return; }
+    if (!cat) { ui.toast(hasCats || s.manages ? 'Choose a category' : 'Ask an admin to add a category first'); return; }
     if (!(value > 0)) { ui.toast('Enter an amount'); amountRef.current?.focus(); return; }
     const when = resolveDate();
     if (s.locks.has(periodOf(when))) { ui.toast(`${periodLabel(periodOf(when))} is closed. Pick another date.`); return; }
@@ -449,10 +458,14 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
       <Field label="Entry name"><input value={note} onChange={e => setNote(e.target.value)} maxLength={120} autoFocus={!tx} enterKeyHint="next"
         placeholder={out ? 'e.g. Groceries' : 'e.g. Donation'} onKeyDown={e => { if (e.key === 'Enter') amountRef.current?.focus(); }} /></Field>
       {sugg.length > 0 && <div className="sugg">{sugg.map(n => <button key={n} className={note === n ? 'on' : ''} onClick={() => { setNote(n); amountRef.current?.focus(); }}>{n}</button>)}</div>}
-      {needCat ? <>
-        <div className="lbl">Category <span className="red">*</span></div>
-        <div className="sugg catpick">{cats.map(c => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{cat === c.id && '✓ '}{c.name}</button>)}</div>
-      </> : s.manages && <div className="faint small mb10">Tip: add categories in Account › <Icon n="tag" s={12} /> Categories so every entry gets one.</div>}
+      <div className="lbl">Category <span className="red">*</span></div>
+      {(hasCats || cats.length > 0) && <div className="sugg catpick">{cats.map(c => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{cat === c.id && '✓ '}{c.name}</button>)}
+        {s.manages && newCat === null && <button onClick={() => setNewCat('')}><Icon n="plus" s={12} /> New</button>}</div>}
+      {s.manages && (newCat !== null || !hasCats) && <div className="row gap8 mb10"><div className="fld grow nomb"><label>{hasCats ? 'New category' : 'No categories yet — add the first one'}</label>
+        <input value={newCat ?? ''} maxLength={60} placeholder="e.g. Grocery" autoFocus={newCat !== null} onChange={e => setNewCat(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') void addNewCat(); }} /></div>
+        <button className="btn o" disabled={!(newCat ?? '').trim()} onClick={() => void addNewCat()}>Add</button></div>}
+      {!s.manages && !hasCats && <div className="note warn mb10"><Icon n="tag" s={16} /><span>{s.org.name} has no categories yet. Ask an admin to add one — every entry needs a category.</span></div>}
       <div className="fld big"><label>Amount</label><span className="rs">₹</span>
         <input ref={amountRef} inputMode="decimal" placeholder="0" value={amount} enterKeyHint="done"
           onChange={e => onAmount(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(false); }} /></div>

@@ -177,6 +177,12 @@ await t('member cannot add categories', assertFails(setDoc(doc(as(MB2), 'organiz
 await t('member reads categories', assertSucceeds(getDoc(doc(as(MB2), 'organizations/B/categories/c1'))));
 await t('categories cannot be hard-deleted', assertFails(deleteDoc(doc(as(ADM), 'organizations/B/categories/c1'))));
 await t('category name must not be empty', assertFails(setDoc(doc(as(ADM), 'organizations/B/categories/c3'), { name: '', deleted: false })));
+await t('Site Admin creates an organization with its first categories in one go', assertSucceeds((() => {
+  const db = as(HOST); const b = writeBatch(db);
+  b.set(doc(db, 'organizations/N'), { name: 'New', createdBy: 'host', deleted: false });
+  b.set(doc(db, 'organizations/N/categories/n1'), { name: 'Grocery', deleted: false, createdBy: 'host' });
+  return b.commit();
+})()));
 
 // Organization removal needs the Site Admin
 await t('org admin asks to remove an org they edit', assertSucceeds(setDoc(doc(as(ADM), 'orgRemovals/A'), { by: 'admine', status: 'pending', orgId: 'A' })));
