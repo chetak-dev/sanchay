@@ -26,6 +26,9 @@ export function Account({ user, orgs, s, tab = 'me' }: { user: AppUser; orgs: Or
       <div className="card">
         <button className="rec" onClick={() => ui.open(<OrgsSheet user={user} orgs={orgs} />)}><span className="ico soft"><Icon n="building" s={20} /></span>
           <span className="grow"><span className="t">Organizations</span><span className="s">{orgs.length} organization{orgs.length === 1 ? '' : 's'}{host ? ' · add, rename or remove' : ''}</span></span><Icon n="right" s={18} /></button>
+        {s && s.manages && <button className="rec" onClick={() => ui.open(<CategoriesSheet org={s.org} user={user} orgs={orgs} onBack={ui.close} />)}><span className="ico soft"><Icon n="tag" s={20} /></span>
+          <span className="grow"><span className="t">Categories</span><span className="s">{(() => { const n = s.cats.filter(c => !c.deleted).length;
+            return n ? `${n} in ${s.org.name} · add, rename or remove` : `None yet in ${s.org.name} · add some so entries can be grouped`; })()}</span></span><Icon n="right" s={18} /></button>}
         {s && <div className="rec static"><span className="ico soft"><Icon n="person" s={20} /></span>
           <span className="grow"><span className="t">Your access in {s.org.name}</span><span className="s">{s.manages ? 'You manage this organization' : s.admin ? 'View only' : describePerms(s.perms)}</span></span></div>}
       </div>
@@ -210,7 +213,7 @@ function RemovalsSheet({ s }: { s: Scope }) {
 }
 
 /** Categories for one organization; a new one can be added to several organizations at once. */
-function CategoriesSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: Org[] }) {
+function CategoriesSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser; orgs: Org[]; onBack?: () => void }) {
   const ui = useUI();
   const live = useCategories(org.id);
   const [name, setName] = useState('');
@@ -219,7 +222,7 @@ function CategoriesSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: O
   const [edit, setEdit] = useState<{ id: string; old: string; text: string } | null>(null);
   const mine = orgs.filter(o => o.id !== org.id && managesOrg(user, o.id));
   const who = { uid: user.uid, name: user.displayName || user.email };
-  const back = () => ui.open(<OrgsSheet user={user} orgs={orgs} />);
+  const back = onBack ?? (() => ui.open(<OrgsSheet user={user} orgs={orgs} />));
   const cats = live.data ?? [];
   const active = cats.filter(c => !c.deleted), removed = cats.filter(c => c.deleted);
   const dup = active.some(c => c.name.trim().toLowerCase() === name.trim().toLowerCase());

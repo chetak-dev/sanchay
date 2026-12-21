@@ -4,7 +4,7 @@ import {
 } from '../model';
 import { Icon, InstallCard, MadeWith, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
-import { RecordRow, openRecord, openVerify } from './Records';
+import { catNameOf, RecordRow, openRecord, openVerify } from './Records';
 
 export default function Home({ s }: { s: Scope }) {
   const ui = useUI();
@@ -17,16 +17,17 @@ export default function Home({ s }: { s: Scope }) {
   const mon = MON[new Date().getMonth()];
   const showRent = s.admin && !!s.tenants && !!s.payments;
 
+  const hasCats = s.cats.length > 0;
   const parts = useMemo(() => {
-    // By category when entries have one, otherwise by entry name.
+    // By category; organizations without categories fall back to entry names.
     const catName = new Map(s.cats.map(c => [c.id, c.name]));
-    const key = (t: (typeof month)[number]) => (t.categoryId && catName.get(t.categoryId)) || t.note || 'Cash out';
+    const key = (t: (typeof month)[number]) => hasCats ? (t.categoryId && catName.get(t.categoryId)) || 'No category' : t.note || 'Cash out';
     const by = new Map<string, number>();
     month.filter(t => t.type === 'debit').forEach(t => by.set(key(t), (by.get(key(t)) ?? 0) + t.amount));
-    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, v]) => ({ n, v, c: detailColor(n) }));
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => ({ n, v, c: n === 'No category' ? '#9AA3B2' : detailColor(n) }));
     const rest = out - top.reduce((a, p) => a + p.v, 0);
     return rest > 0.5 ? [...top, { n: 'Others', v: rest, c: '#C5CBD5' }] : top;
-  }, [month, out, s.cats]);
+  }, [month, out, s.cats, hasCats]);
 
   return (<>
     <div className="hero" />
@@ -58,16 +59,17 @@ export default function Home({ s }: { s: Scope }) {
         {showRent && <div><RentCard s={s} /></div>}
         <div>
           <div className="card">
-            <div className="card-h"><h2>Where money went</h2><span className="faint small">{mon}</span></div>
+            <div className="card-h"><h2>Where money went</h2><span className="faint small">{hasCats ? 'By category · ' : ''}{mon}</span></div>
             <div className="card-b">{parts.length ? <div className="donut"><Donut parts={parts} total={out} />
               <div className="legend">{parts.map(p => <span key={p.n} className="ell"><i style={{ background: p.c }} />{p.n} · {money(p.v)}</span>)}</div></div>
-              : <span className="muted">No expenses this month.</span>}</div>
+              : <span className="muted">No expenses this month.</span>}
+              {!hasCats && s.manages && <button className="link-btn mt10" onClick={() => s.go('account')}><Icon n="tag" s={14} /> Add categories to see spending by category</button>}</div>
           </div>
         </div>
       </div>
       <div className="card">
         <div className="card-h"><h2>Recent entries</h2></div>
-        {ledger.length ? ledger.slice(0, 5).map(t => <RecordRow key={t.id} t={t} org={s.org.name} onClick={() => openRecord(ui, s, t)} />)
+        {ledger.length ? ledger.slice(0, 5).map(t => <RecordRow key={t.id} t={t} org={s.org.name} cat={catNameOf(s, t.categoryId)} onClick={() => openRecord(ui, s, t)} />)
           : <div className="card-b muted">No entries yet. Tap <b>+ New</b> to add the first one.</div>}
         {ledger.length > 0 && <button className="more" onClick={() => s.go('records')}>Open cashbook</button>}
       </div>

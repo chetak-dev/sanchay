@@ -65,11 +65,11 @@ function VerifySheet({ s: initial, period }: { s: Scope; period?: string }) {
   </>);
 }
 
-export function RecordRow({ t, org, onClick, bal }: { t: Tx; org: string; onClick: () => void; bal?: number }) {
+export function RecordRow({ t, org, cat, onClick, bal }: { t: Tx; org: string; cat?: string; onClick: () => void; bal?: number }) {
   const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
   return (<button className="rec" onClick={onClick}>
     <TypeIcon t={t} />
-    <span className="grow"><span className="t tl"><span className="ell">{label}</span><VerifyTag t={t} /></span><span className="s ell">{org} · {timeLabel(t.date)}</span></span>
+    <span className="grow"><span className="t tl"><span className="ell">{label}</span><VerifyTag t={t} /></span><span className="s ell">{cat ? `${cat} · ` : ''}{org} · {timeLabel(t.date)}</span></span>
     <span className={`a num ${t.type === 'credit' ? 'in' : 'out'}`}>{t.type === 'credit' ? '' : '\u2212'}{money(t.amount)}
       <small>{bal !== undefined ? `Bal ${smoney(bal)}` : dayLabel(t.date)}</small></span>
   </button>);
@@ -452,7 +452,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
       {needCat ? <>
         <div className="lbl">Category <span className="red">*</span></div>
         <div className="sugg catpick">{cats.map(c => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{cat === c.id && '✓ '}{c.name}</button>)}</div>
-      </> : s.manages && <div className="faint small mb10">Tip: add categories in Organizations › <Icon n="tag" s={12} /> so every entry gets one.</div>}
+      </> : s.manages && <div className="faint small mb10">Tip: add categories in Account › <Icon n="tag" s={12} /> Categories so every entry gets one.</div>}
       <div className="fld big"><label>Amount</label><span className="rs">₹</span>
         <input ref={amountRef} inputMode="decimal" placeholder="0" value={amount} enterKeyHint="done"
           onChange={e => onAmount(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(false); }} /></div>
