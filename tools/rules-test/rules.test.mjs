@@ -134,10 +134,10 @@ await t('only Site Admin reads settings', assertFails(getDoc(doc(as(MEMBER), 'se
 const MB = { uid: 'memb', email: 'memb@x.com' };
 const txB = (extra = {}) => ({ type: 'debit', amount: 500, date: Timestamp.fromDate(new Date(2026, 11, 15)), note: 'x', createdBy: 'memb', deleted: false, verified: false, ...extra });
 await t('member adds a small entry', assertSucceeds(setDoc(doc(as(MB), 'organizations/B/transactions/s1'), txB())));
-await t('member cannot add a big entry directly', assertFails(setDoc(doc(as(MB), 'organizations/B/transactions/b1'), txB({ amount: 5000 }))));
+await t('member adds a big entry directly (approval limit off)', assertSucceeds(setDoc(doc(as(MB), 'organizations/B/transactions/b1'), txB({ amount: 5000 }))));
 await t('member adds a big entry as pending', assertSucceeds(setDoc(doc(as(MB), 'organizations/B/transactions/b2'), txB({ amount: 5000, pending: true }))));
 await t('member cannot approve own entry', assertFails(updateDoc(doc(as(MB), 'organizations/B/transactions/pend'), { pending: false })));
-await t('member cannot raise a small entry above the limit', assertFails(updateDoc(doc(as(MB), 'organizations/B/transactions/s1'), { amount: 9000 })));
+await t('member can raise an entry (approval limit off)', assertSucceeds(updateDoc(doc(as(MB), 'organizations/B/transactions/s1'), { amount: 9000, verified: false })));
 const ADM = { uid: 'admine', email: 'admine@x.com' };
 await t('manager approves', assertSucceeds(updateDoc(doc(as(ADM), 'organizations/B/transactions/pend'), { pending: false })));
 

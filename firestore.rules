@@ -277,10 +277,10 @@ service cloud.firestore {
             && resource.data.date != null
             && isPeriodLocked(periodOfDate(resource.data.date));
         }
-        // Members' entries above the org's approvalLimit must wait (pending) for a manager.
+        // Approval limit is switched off for now (Dec 2026). To bring it back, restore:
+        //   let lim = orgData().get('approvalLimit', 0); return lim == 0 || amount <= lim || pending == true;
         function withinLimitOrPending() {
-          let lim = orgData().get('approvalLimit', 0);
-          return lim == 0 || request.resource.data.amount <= lim || request.resource.data.get('pending', false) == true;
+          return true;
         }
         function selfApproves() {
           return resource.data.get('pending', false) == true && request.resource.data.get('pending', false) != true;

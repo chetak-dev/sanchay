@@ -5,7 +5,7 @@ import {
   saveNotifySettings, saveOrgSettings, saveUserAccess, setCategoryRemoved, softDeleteOrg, useAuditLog, useCategories, useInvites, useNotifySettings,
   useOrgRemoval, useOrgRemovals, usePresence, useUsers, type AccessInput, type AuditItem, type BackupStatus,
 } from '../data';
-import { dayLabel, initials, isExpired, isoDate, managesOrg, money, timeLabel, type AdminAccess, type AppUser, type Invite, type Org, type Perms, type Role } from '../model';
+import { APPROVALS_ON, dayLabel, initials, isExpired, isoDate, managesOrg, money, timeLabel, type AdminAccess, type AppUser, type Invite, type Org, type Perms, type Role } from '../model';
 import { downloadCsv, Empty, Field, friendly, Icon, InstallCard, MadeWith, SheetBar, Skeleton, TypedConfirm, useUI } from '../ui';
 import { describePerms, roleName, type Scope } from '../App';
 import { HOST_EMAIL } from '../firebase';
@@ -152,7 +152,7 @@ function OrgRow({ o, user, orgs }: { o: Org; user: AppUser; orgs: Org[] }) {
       {asked && <span className="warn-t small">Removal requested by {removal!.byName}{host ? '' : ' \u2014 waiting for the Site Admin'}</span>}</span>
     {manage && <span className="iconacts">
       <button onClick={() => ui.open(<CategoriesSheet org={o} user={user} orgs={orgs} />)} aria-label={`Categories of ${o.name}`} title="Categories"><Icon n="tag" s={18} /></button>
-      <button onClick={() => ui.open(<OrgSettingsSheet org={o} user={user} orgs={orgs} />)} aria-label={`Settings of ${o.name}`} title="Settings"><Icon n="gear" s={18} /></button>
+      {(host || APPROVALS_ON) && <button onClick={() => ui.open(<OrgSettingsSheet org={o} user={user} orgs={orgs} />)} aria-label={`Settings of ${o.name}`} title="Settings"><Icon n="gear" s={18} /></button>}
       <button onClick={() => void rename()} aria-label={`Rename ${o.name}`} title="Rename"><Icon n="edit" s={18} /></button>
       {(host || !asked) && <button className="red" onClick={remove} aria-label={`Remove ${o.name}`} title={host ? 'Remove' : 'Ask the Site Admin to remove'}><Icon n="trash" s={18} /></button>}
       {!host && asked && removal!.by === user.uid && <button onClick={async () => {
@@ -289,17 +289,20 @@ function OrgSettingsSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: 
     if (!(v >= 0)) { ui.toast('Enter a valid amount'); return; }
     if (two && !org.twoPerson && managers < 2) { ui.toast('Two people must manage this organization first.'); return; }
     if (!await ui.confirm({ title: `Save settings for ${org.name}?`, action: 'Save',
-      message: <>{v ? <>Members' entries above <b>{money(v)}</b> will wait for a manager's approval.</> : 'Members’ entries never need approval.'}
-        {host && <div className="mt8">{two ? 'Closing or reopening a month and restoring a devotee will need a second manager to confirm.' : 'One manager can close/reopen months and restore devotees.'}</div>}</> })) return;
-    if (await ui.run(() => saveOrgSettings(org.id, host ? { approvalLimit: v, twoPerson: two } : { approvalLimit: v }), 'Settings saved')) back();
+      message: <>{APPROVALS_ON && (v ? <>Members' entries above <b>{money(v)}</b> will wait for a manager's approval.</> : 'Members’ entries never need approval.')}
+        {host && <div className={APPROVALS_ON ? 'mt8' : ''}>{two ? 'Closing or reopening a month and restoring a devotee will need a second manager to confirm.' : 'One manager can close/reopen months and restore devotees.'}</div>}</> })) return;
+    const limitPart = APPROVALS_ON ? { approvalLimit: v } : {};
+    if (await ui.run(() => saveOrgSettings(org.id, host ? { ...limitPart, twoPerson: two } : limitPart), 'Settings saved')) back();
   };
   return (<>
     <SheetBar title="Organization settings" sub={org.name} onClose={back} />
     <div className="sh-body">
+      {APPROVALS_ON && <>
       <div className="lbl">Approval for large entries</div>
       <div className="fld big"><label>Members' entries above</label><span className="rs">₹</span>
         <input inputMode="decimal" placeholder="0 = no approval" value={limit} onChange={e => setLimit(e.target.value.replace(/[^\d.]/g, ''))} /></div>
       <div className="faint small mb16">Entries above this amount by members wait in the Cashbook under “Awaiting approval” and don't count until a manager approves. Managers' own entries never wait.</div>
+      </>}
       {host && <>
         <div className="lbl">Two-person check</div>
         <label className="checkrow"><input type="checkbox" checked={two} onChange={e => setTwo(e.target.checked)} />Closing/reopening a month and restoring a devotee need a second manager</label>

@@ -33,7 +33,10 @@ export interface Tx {
   verifiedByName: string;
 }
 export interface Category { id: string; name: string; deleted: boolean }
-export const needsVerify = (t: Tx) => t.verified === false && !t.pending && !t.deleted;
+// Switched off for now (Dec 2026); set to true to bring back "To verify" checks / approval limits.
+export const VERIFY_ON: boolean = false;
+export const APPROVALS_ON: boolean = false;
+export const needsVerify = (t: Tx) => VERIFY_ON && t.verified === false && !t.pending && !t.deleted;
 export interface Tenant {
   id: string; name: string; monthlyRent: number; startDate: Date; startPeriod: string;
   active: boolean; endDate: Date | null; deleted: boolean; phone: string;

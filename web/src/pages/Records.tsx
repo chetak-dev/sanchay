@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
-  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort,
+  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON,
   periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
 } from '../model';
 import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI } from '../ui';
@@ -152,9 +152,9 @@ export default function Records({ s }: { s: Scope }) {
   const canAdd = s.perms.create;
   const spanLabel = searching ? 'all months' : multi ? `${periodShort(from)} – ${periodShort(to)}` : periodLabel(month);
   const csv = () => downloadCsv(`${s.org.name} cashbook ${multi ? `${periodShort(from)} to ${periodShort(to)}` : periodShort(month)}.csv`, [
-    ['Date', 'Time', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', 'Status'],
+    ['Date', 'Time', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', ...(VERIFY_ON ? ['Status'] : [])],
     ...view.rows.map(r => [dayLabel(r.t.date), timeLabel(r.t.date), r.t.note, catNameOf(s, r.t.categoryId), r.t.type === 'credit' ? r.t.amount : '', r.t.type === 'debit' ? r.t.amount : '',
-      Math.round(r.bal * 100) / 100, needsVerify(r.t) ? 'To verify' : 'Verified']),
+      Math.round(r.bal * 100) / 100, ...(VERIFY_ON ? [needsVerify(r.t) ? 'To verify' : 'Verified'] : [])]),
   ]);
 
   let lastDay = '';
@@ -228,8 +228,8 @@ export default function Records({ s }: { s: Scope }) {
             <option value="">Anyone</option>{[...names].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></div>
           <div className="fld nomb"><label>Category</label><select value={adv.cat} onChange={e => setAdv(a => ({ ...a, cat: e.target.value }))}>
             <option value="">Any</option><option value="-">No category</option>{s.cats.map(c => <option key={c.id} value={c.id}>{c.name}{c.deleted ? ' (removed)' : ''}</option>)}</select></div>
-          <div className="fld nomb"><label>Status</label><select value={adv.status} onChange={e => setAdv(a => ({ ...a, status: e.target.value }))}>
-            <option value="">Any</option><option value="todo">To verify</option><option value="ok">Verified</option></select></div>
+          {VERIFY_ON && <div className="fld nomb"><label>Status</label><select value={adv.status} onChange={e => setAdv(a => ({ ...a, status: e.target.value }))}>
+            <option value="">Any</option><option value="todo">To verify</option><option value="ok">Verified</option></select></div>}
         </div>
         <div className="row between mt10"><span className="faint small">Filters look through every month.</span>
           <button className="link-btn" disabled={!advCount} onClick={() => setAdv({ min: '', max: '', from: '', to: '', by: '', cat: '', status: '' })}>Clear filters</button></div>
@@ -351,8 +351,8 @@ function EntryView({ s: initial, tx: t0, bal }: { s: Scope; tx: Tx; bal?: number
       <div className={`entry-amt num ${credit ? 'in' : 'out'}`}>{credit ? '+' : '\u2212'} {money(tx.amount)}</div>
       <div className="kv"><span>Details</span><b>{tx.note || '—'}</b></div>
       {(tx.categoryId || s.cats.some(c => !c.deleted)) && <div className="kv"><span>Category</span><b>{catNameOf(s, tx.categoryId) || '—'}</b></div>}
-      <div className="kv"><span>Status</span><b>{tx.pending ? 'Awaiting approval' : needsVerify(tx) ? <span className="vtag">To verify</span>
-        : tx.verifiedByName ? <span className="green">Verified by {tx.verifiedByName}</span> : <span className="green">Verified</span>}</b></div>
+      {(tx.pending || VERIFY_ON) && <div className="kv"><span>Status</span><b>{tx.pending ? 'Awaiting approval' : needsVerify(tx) ? <span className="vtag">To verify</span>
+        : tx.verifiedByName ? <span className="green">Verified by {tx.verifiedByName}</span> : <span className="green">Verified</span>}</b></div>}
       <div className="kv"><span>Date</span><b>{dayLabel(tx.date)} · {timeLabel(tx.date)}</b></div>
       {bal !== undefined && !changed && <div className="kv"><span>Balance after</span><b className="num">{smoney(bal)}</b></div>}
       <div className="kv"><span>Organization</span><b>{s.org.name}</b></div>
@@ -427,7 +427,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
     })) return;
     setBusy(true);
     const limit = s.org.approvalLimit;
-    const pending = (!s.manages && limit > 0 && value > limit) || !!tx?.pending;
+    const pending = (APPROVALS_ON && !s.manages && limit > 0 && value > limit) || !!tx?.pending;
     const input = { type, amount: value, date: when, note: note.trim(), pending, categoryId: cat, verified: s.manages };
     const ok = await ui.run(() => tx ? updateTx(s.org.id, tx.id, input, whoOf(s), id => catNameOf(s, id) || 'none') : addTx(s.org.id, input, whoOf(s)),
       pending ? 'Saved — waiting for a manager to approve' : tx ? 'Entry updated' : `${type === 'credit' ? 'Cash in' : 'Cash out'} ${money(value)} saved`);
@@ -456,7 +456,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
       <div className="fld big"><label>Amount</label><span className="rs">₹</span>
         <input ref={amountRef} inputMode="decimal" placeholder="0" value={amount} enterKeyHint="done"
           onChange={e => onAmount(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(false); }} /></div>
-      {!s.manages && s.org.approvalLimit > 0 && parseFloat(amount) > s.org.approvalLimit && <div className="note warn mb16"><Icon n="history" s={16} />
+      {APPROVALS_ON && !s.manages && s.org.approvalLimit > 0 && parseFloat(amount) > s.org.approvalLimit && <div className="note warn mb16"><Icon n="history" s={16} />
         <span>Above {money(s.org.approvalLimit)} — a manager must approve this entry before it counts.</span></div>}
       <div className="row gap8 datefld">
         <div className="fld grow nomb"><label>Date</label><input type="date" value={date} max={today} onChange={e => setDate(e.target.value)} /></div>

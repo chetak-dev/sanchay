@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { approveRequest, askRequest, cancelRequest, lockRequestId, rejectRequest, setLocked, setMonthlyBill, setOverride, type OrgRequest } from '../data';
 import {
-  collectedRent, currentPeriod, dayLabel, expectedRent, fyLabel, fyMonths, fyOf, ledgerOnly, money, monthReport, needsVerify, periodLabel, periodOf,
+  collectedRent, currentPeriod, dayLabel, expectedRent, fyLabel, fyMonths, fyOf, ledgerOnly, money, monthReport, needsVerify, VERIFY_ON, periodLabel, periodOf,
   periodShort, periodStart, REPORT_FLOOR, shift, smoney, sumType, timeLabel, type MonthlyKind,
 } from '../model';
 import { AmountField, downloadCsv, Icon, SheetBar, Skeleton, useUI, whatsapp } from '../ui';
@@ -193,8 +193,8 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
         </tbody></table></div>
       </div>
       {actions(`${s.org.name} — cashbook ${periodShort(p)}\nOpening ${smoney(open)}\nIn ${money(inn)}\nOut ${money(out)}\nClosing ${smoney(open + inn - out)}`,
-        () => downloadCsv(`${s.org.name} cashbook ${periodShort(p)}.csv`, [['Date', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', 'Status'],
-          ...rows.map(({ t, bal }) => [dayLabel(t.date), t.note, catNameOf(s, t.categoryId), t.type === 'credit' ? t.amount : '', t.type === 'debit' ? t.amount : '', Math.round(bal * 100) / 100, needsVerify(t) ? 'To verify' : 'Verified'])]))}
+        () => downloadCsv(`${s.org.name} cashbook ${periodShort(p)}.csv`, [['Date', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', ...(VERIFY_ON ? ['Status'] : [])],
+          ...rows.map(({ t, bal }) => [dayLabel(t.date), t.note, catNameOf(s, t.categoryId), t.type === 'credit' ? t.amount : '', t.type === 'debit' ? t.amount : '', Math.round(bal * 100) / 100, ...(VERIFY_ON ? [needsVerify(t) ? 'To verify' : 'Verified'] : [])])]))}
     </>);
   }
 
@@ -239,9 +239,9 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
       <div className="faint small mb6">{locked ? 'Entries for this month are read-only. Late rent from devotees can still be recorded.' : 'A month can be closed after it has ended and its bills are recorded. Closing locks the month\u2019s entries; devotees can still pay their rent later.'}</div>
       {checks.map(c => <div key={c.l} className="chk"><span className={`c ${c.ok ? 'ok' : 'no'}`}>{c.ok && <Icon n="check" s={14} />}</span>
         <span className="grow">{c.l}</span>{!c.ok && !locked && editable && c.fix && <button className="link-btn" onClick={c.fix}>Add</button>}</div>)}
-      <div className="chk"><span className={`c ${toVerifyN ? 'info' : 'ok'}`}>{toVerifyN ? <Icon n="alert" s={12} /> : <Icon n="check" s={14} />}</span>
+      {VERIFY_ON && <div className="chk"><span className={`c ${toVerifyN ? 'info' : 'ok'}`}>{toVerifyN ? <Icon n="alert" s={12} /> : <Icon n="check" s={14} />}</span>
         <span className="grow">{toVerifyN ? <>{toVerifyN} entr{toVerifyN > 1 ? 'ies' : 'y'} by members not verified<small className="faint block">Verify them, or close anyway and they stay unverified</small></> : 'All entries verified'}</span>
-        {toVerifyN > 0 && s.manages && !locked && <button className="link-btn" onClick={() => openVerify(ui, s, p)}>Review</button>}</div>
+        {toVerifyN > 0 && s.manages && !locked && <button className="link-btn" onClick={() => openVerify(ui, s, p)}>Review</button>}</div>}
       <div className="chk"><span className={`c ${unpaid.length ? 'info' : 'ok'}`}>{unpaid.length ? <Icon n="key" s={12} /> : <Icon n="check" s={14} />}</span>
         <span className="grow">{unpaid.length ? <>{unpaidLine}<small className="faint block">Not required to close — they can pay later</small></> : 'All devotees paid'}</span></div>
       {unpaid.map(t => <div key={t.id} className="chk sub"><span className="grow ell">{t.name}</span>
