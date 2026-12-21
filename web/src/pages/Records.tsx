@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import { addCategory, addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
-  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON,
+  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON, catColor,
   periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
 } from '../model';
 import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI } from '../ui';
@@ -15,10 +15,12 @@ export const openRecord = (ui: UIApi, s: Scope, t?: Tx, type: TxType = 'debit', 
   ? ui.open(<EntryView s={s} tx={t} bal={bal} />)
   : ui.open(<RecordEditor s={s} initialType={type} />);
 
-/** Entry icon: wallet with arrow in (cash in, green) or arrow out (cash out, red). */
-const TypeIcon = ({ t }: { t: Tx }) => (
-  <span className={`ico tico ${t.type === 'credit' ? 'in' : 'out'}`} title={t.type === 'credit' ? 'Cash in' : 'Cash out'}>
+/** Entry icon: arrow in (cash in) or out (cash out), in the category's colour when it has one. */
+const TypeIcon = ({ t, cat }: { t: Tx; cat?: string }) => (
+  <span className={`ico tico ${t.type === 'credit' ? 'in' : 'out'}${cat ? ' cc' : ''}`} style={cat ? { '--cc': catColor(cat) } as CSSProperties : undefined}
+    title={`${t.type === 'credit' ? 'Cash in' : 'Cash out'}${cat ? ` · ${cat}` : ''}`}>
     <Icon n={t.type === 'credit' ? 'cin' : 'cout'} s={20} /></span>);
+export const CatLabel = ({ name }: { name: string }) => name ? <span className="cat" style={{ '--cc': catColor(name) } as CSSProperties}>{name}</span> : null;
 /** Status label: amber "To verify" until a manager checks a member's entry; nothing for verified ones. */
 export const VerifyTag = ({ t }: { t: Tx }) => needsVerify(t) ? <span className="vtag" title="Not verified by an admin yet">To verify</span> : null;
 export const catNameOf = (s: Scope, id: string | null) => (id && s.cats.find(c => c.id === id)?.name) || '';
@@ -68,8 +70,8 @@ function VerifySheet({ s: initial, period }: { s: Scope; period?: string }) {
 export function RecordRow({ t, org, cat, onClick, bal }: { t: Tx; org: string; cat?: string; onClick: () => void; bal?: number }) {
   const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
   return (<button className="rec" onClick={onClick}>
-    <TypeIcon t={t} />
-    <span className="grow"><span className="t tl"><span className="ell">{label}</span><VerifyTag t={t} /></span><span className="s ell">{cat ? `${cat} · ` : ''}{org} · {timeLabel(t.date)}</span></span>
+    <TypeIcon t={t} cat={cat} />
+    <span className="grow"><span className="t tl"><span className="ell">{label}</span><VerifyTag t={t} /></span><span className="s ell">{cat && <><CatLabel name={cat} /> · </>}{org} · {timeLabel(t.date)}</span></span>
     <span className={`a num ${t.type === 'credit' ? 'in' : 'out'}`}>{t.type === 'credit' ? '' : '\u2212'}{money(t.amount)}
       <small>{bal !== undefined ? `Bal ${smoney(bal)}` : dayLabel(t.date)}</small></span>
   </button>);
@@ -169,9 +171,9 @@ export default function Records({ s }: { s: Scope }) {
     const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
     return (<div key={t.id}>{pill}
       <button className="lrow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
-        <span className="e"><TypeIcon t={t} />
+        <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
           <span className="grow"><span className="d tl"><span className="ell">{label}</span><VerifyTag t={t} /></span>
-            <span className="t"><span>{timeLabel(t.date)}</span>{catNameOf(s, t.categoryId) && <span className="cat">{catNameOf(s, t.categoryId)}</span>}<span className="bal num">Bal. {smoney(bal)}</span></span></span></span>
+            <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /><span className="bal num">Bal. {smoney(bal)}</span></span></span></span>
         <span className="c o num">{t.type === 'debit' ? money(t.amount) : ''}</span>
         <span className="c i num">{t.type === 'credit' ? money(t.amount) : ''}</span>
         <span className="bc num">{smoney(bal)}</span>

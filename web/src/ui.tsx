@@ -1,42 +1,26 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, BookText, Building2, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight,
+  CircleAlert, Download, EllipsisVertical, FileText, Folder, History, House, IndianRupee, KeyRound, List, ListFilter, Lock, LockOpen, LogOut,
+  Mail, Menu, Minus, NotebookText, Pencil, Phone, Plus, Printer, ReceiptText, Search, Settings, Share2, SunMoon, Tag, Trash2, User, Users, X,
+  type IconNode,
+} from 'lucide';
 
+/* Icons: Lucide (ISC licence, https://lucide.dev), turned into SVG markup once. Only the icons listed here are bundled. */
+const LUCIDE: Record<string, IconNode> = {
+  book: BookText, key: KeyRound, file: FileText, menu: Menu, down: ChevronDown, left: ChevronLeft, right: ChevronRight,
+  search: Search, x: X, cal: CalendarDays, rupee: IndianRupee, lock: Lock, unlock: LockOpen, check: Check, plus: Plus, minus: Minus,
+  alert: CircleAlert, users: Users, building: Building2, logout: LogOut, chart: ChartColumn, receipt: ReceiptText, print: Printer,
+  dl: Download, edit: Pencil, trash: Trash2, history: History, phone: Phone, person: User, mail: Mail, home: House, list: List,
+  gear: Settings, dots: EllipsisVertical, note: NotebookText, up: ArrowUp, dn: ArrowDown, share: Share2, sun: SunMoon, folder: Folder,
+  tag: Tag, filter: ListFilter, cin: ArrowDownLeft, cout: ArrowUpRight,
+};
+const svgMarkup = (node: IconNode) => node.map(([tag, attrs]) =>
+  `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${String(v)}"`).join(' ')}/>`).join('');
 const P: Record<string, string> = {
-  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8M8 11h6"/>',
-  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
-  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
-  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-  down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  ...Object.fromEntries(Object.entries(LUCIDE).map(([k, v]) => [k, svgMarkup(v)])),
+  // WhatsApp-style chat bubble (Lucide has no brand icons).
   wa: '<path d="M3.5 20.5 5 16a8.5 8.5 0 1 1 3.2 3.1z"/><path d="M9 9.5c.5 2 2.5 4 4.5 4.5l1.2-1.2 2 1-.4 1.6c-3.5.4-7.8-3.9-7.4-7.4L10.5 7.6l1 2z"/>',
-  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-  rupee: '<circle cx="12" cy="12" r="9"/><path d="M9 7.5h6M9 10.5h6M13 7.5c1.5 0 2 1.5 2 3s-1.5 3-3.5 3H9l5 4"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
-  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
-  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
-  building: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3"/>',
-  logout: '<path d="M15 12H3M7 8l-4 4 4 4M10 4h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-9"/>',
-  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', receipt: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
-  print: '<path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z"/>', dl: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
-  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
-  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
-  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-  dots: '<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>',
-  note: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h6"/>',
-  up: '<path d="M12 19V5M5 12l7-7 7 7"/>', dn: '<path d="M12 5v14M5 12l7 7 7-7"/>',
-  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
-  tag: '<path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z"/><circle cx="8" cy="8" r="1.6"/>',
-  filter: '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/>',
-  // Money going into / out of a wallet.
-  cin: '<path d="M3.5 8.5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M14.5 14h1"/><path d="M10 1.5v5M7.5 4 10 6.5 12.5 4"/>',
-  cout: '<path d="M3.5 8.5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M14.5 14h1"/><path d="M10 6.5v-5M7.5 4 10 1.5 12.5 4"/>',
 };
 
 export function Icon({ n, s = 22 }: { n: keyof typeof P | string; s?: number }) {

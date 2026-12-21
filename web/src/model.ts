@@ -33,6 +33,13 @@ export interface Tx {
   verifiedByName: string;
 }
 export interface Category { id: string; name: string; deleted: boolean }
+const CAT_COLORS = ['#4F46E5', '#0D9488', '#D97706', '#DB2777', '#7C3AED', '#0284C7', '#EA580C', '#65A30D', '#C026D3', '#0891B2', '#B45309', '#E11D48'];
+/** Same category name gives the same colour in every organization and on every screen. */
+export const catColor = (name: string) => {
+  let h = 0;
+  for (const ch of name.trim().toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CAT_COLORS[h % CAT_COLORS.length];
+};
 // Switched off for now (Dec 2026); set to true to bring back "To verify" checks / approval limits.
 export const VERIFY_ON: boolean = false;
 export const APPROVALS_ON: boolean = false;

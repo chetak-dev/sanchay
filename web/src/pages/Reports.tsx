@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { approveRequest, askRequest, cancelRequest, lockRequestId, rejectRequest, setLocked, setMonthlyBill, setOverride, type OrgRequest } from '../data';
 import {
-  collectedRent, currentPeriod, dayLabel, expectedRent, fyLabel, fyMonths, fyOf, ledgerOnly, money, monthReport, needsVerify, VERIFY_ON, periodLabel, periodOf,
+  catColor, collectedRent, currentPeriod, dayLabel, expectedRent, fyLabel, fyMonths, fyOf, ledgerOnly, money, monthReport, needsVerify, VERIFY_ON, periodLabel, periodOf,
   periodShort, periodStart, REPORT_FLOOR, shift, smoney, sumType, timeLabel, type MonthlyKind,
 } from '../model';
 import { AmountField, downloadCsv, Icon, SheetBar, Skeleton, useUI, whatsapp } from '../ui';
@@ -196,7 +196,8 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
     const cin = group('credit', inn), cout = group('debit', out);
     const section = (label: string, rows: typeof cin, total: number, tone: 'green' | 'red') => (<>
       <tr className="sub"><td colSpan={3}><b>{label}</b></td></tr>
-      {rows.length ? rows.map(r => <tr key={label + r.name}><td>{r.name}<div className="cbar"><i className={tone} style={{ width: `${r.pct}%` }} /></div></td>
+      {rows.length ? rows.map(r => <tr key={label + r.name}><td><span className="cdot" style={{ background: r.name === 'No category' ? '#9AA3B2' : catColor(r.name) }} />{r.name}
+        <div className="cbar"><i style={{ width: `${r.pct}%`, background: r.name === 'No category' ? '#9AA3B2' : catColor(r.name) }} /></div></td>
         <td className="r muted nowrap">{r.n} · {r.pct}%</td><td className={`r num ${tone}`}>{money(r.amt)}</td></tr>)
         : <tr><td colSpan={3} className="muted">None this month</td></tr>}
       <tr><td><b>Total {label.toLowerCase()}</b></td><td /><td className={`r num strong ${tone}`}>{money(total)}</td></tr>

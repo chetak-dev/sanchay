@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
+  catColor, currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
 } from '../model';
 import { Icon, InstallCard, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
@@ -24,7 +24,7 @@ export default function Home({ s }: { s: Scope }) {
     const key = (t: (typeof month)[number]) => hasCats ? (t.categoryId && catName.get(t.categoryId)) || 'No category' : t.note || 'Cash out';
     const by = new Map<string, number>();
     month.filter(t => t.type === 'debit').forEach(t => by.set(key(t), (by.get(key(t)) ?? 0) + t.amount));
-    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => ({ n, v, c: n === 'No category' ? '#9AA3B2' : detailColor(n) }));
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => ({ n, v, c: n === 'No category' ? '#9AA3B2' : hasCats ? catColor(n) : detailColor(n) }));
     const rest = out - top.reduce((a, p) => a + p.v, 0);
     return rest > 0.5 ? [...top, { n: 'Others', v: rest, c: '#C5CBD5' }] : top;
   }, [month, out, s.cats, hasCats]);

@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/inter';
 import './styles.css';
 import { Blocked, SignIn, useAuth } from './auth';
 import { applyTheme, Splash, UIProvider, UpdateGate } from './ui';

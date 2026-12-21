@@ -22,7 +22,7 @@
 :root[data-theme="dark"] .rcpt img { box-shadow:0 0 0 1px var(--line); }
 * { box-sizing:border-box; }
 html, body { margin:0; }
-body { font:14.5px/1.45 Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
+body { font:14.5px/1.45 "Inter Variable", Inter, Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; font-feature-settings:"cv05", "ss03"; letter-spacing:-.005em; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
 button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
 button:disabled { cursor:default; }
 input, select { font:inherit; color:inherit; }
@@ -238,6 +238,9 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 /* list rows with round icons (Wallet) */
 .ico { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; color:#fff; flex:none; font-weight:600; font-size:14px; position:relative; }
 .ico.tico.in { background:var(--in-soft); color:var(--in); } .ico.tico.out { background:var(--out-cell); color:var(--out); }
+.ico.tico.cc { background:color-mix(in srgb, var(--cc) 15%, var(--card)); color:var(--cc); }
+.cat { color:var(--cc, var(--link)); font-weight:600; }
+.cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; vertical-align:1px; }
 .ico.sq { border-radius:10px; } .ico.dim { background:var(--dim); } .ico.soft { background:var(--brand-soft); color:var(--link); } .ico.soft.red { background:var(--out-cell); color:var(--out); }
 .rec { display:flex; align-items:center; gap:12px; padding:11px 16px; width:100%; text-align:left; border-top:1px solid var(--line); }
 .card > .rec:first-of-type, .sheet > .rec:first-of-type { border-top:0; }
@@ -574,7 +577,7 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .chip.vchip { border-color:var(--warn); color:var(--warn-text); }
 .chip.vchip.on { background:var(--warn-soft); border-color:var(--warn); color:var(--warn-text); }
 .vsel { padding:12px 14px; border:1.5px solid var(--in); }
-.lrow .e .t .cat { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--link); }
+.lrow .e .t .cat { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--cc, var(--link)); }
 .catpick { margin-top:0; }
 .catpick button { border:1px solid var(--line); }
 .iconacts { display:flex; gap:2px; flex:none; }
