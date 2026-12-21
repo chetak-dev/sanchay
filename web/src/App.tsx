@@ -160,6 +160,7 @@ export default function App({ user }: { user: AppUser }) {
     <ThemePicker />
     <button className="rec" onClick={() => void loadMore().then(m => m.confirmSignOut(ui))}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
     <MadeWith />
+    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
   </>);
 
   const openNew = () => {
