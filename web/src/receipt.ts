@@ -44,11 +44,14 @@ function draw(r: ReceiptData) {
   g.fillStyle = hg; g.fillRect(0, 0, W, 300);
   g.fillStyle = '#F5A300'; g.fillRect(0, 300, W, 8);
 
-  // Logo tile
+  // Logo: S in a gold coin ring on a deep-blue tile
   g.save(); g.translate(64, 70); g.scale(150 / 512, 150 / 512);
-  g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(0, 0, 512, 512, 112); g.fill();
+  const tg = g.createLinearGradient(0, 0, 0, 512);
+  tg.addColorStop(0, '#123A86'); tg.addColorStop(1, '#0A2457');
+  g.fillStyle = tg; g.beginPath(); g.roundRect(0, 0, 512, 512, 116); g.fill();
+  g.strokeStyle = '#F2B92B'; g.lineWidth = 16; g.beginPath(); g.arc(256, 256, 172, 0, Math.PI * 2); g.stroke();
+  g.translate(256, 256); g.scale(0.62, 0.62); g.translate(-256, -256);
   g.strokeStyle = '#fff'; g.lineWidth = 58; g.lineCap = 'round'; g.stroke(new Path2D(LOGO_S));
-  g.fillStyle = '#FFC530'; g.beginPath(); g.arc(364, 132, 30, 0, Math.PI * 2); g.fill();
   g.restore();
 
   g.fillStyle = '#FFE7A8'; g.font = `italic 600 40px ${SERIF}`; g.textBaseline = 'alphabetic';

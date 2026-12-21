@@ -3,19 +3,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Sanchay mark (white S + gold coin) from the 512px web icon, scaled into the adaptive-icon safe zone. -->
+    <!-- Sanchay seal (gold coin ring + white S) from the 512px web logo, scaled into the adaptive-icon safe zone. -->
     <group
-        android:scaleX="0.18"
-        android:scaleY="0.18"
-        android:translateX="7.92"
-        android:translateY="7.92">
+        android:scaleX="0.16667"
+        android:scaleY="0.16667"
+        android:translateX="11.333"
+        android:translateY="11.333">
         <path
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="58"
-            android:strokeLineCap="round"
-            android:pathData="M338,170C318,142 290,130 256,130C208,130 178,158 178,194C178,238 218,250 256,258C296,266 336,278 336,322C336,360 304,386 256,386C220,386 190,372 172,344" />
+            android:strokeColor="#FFF2B92B"
+            android:strokeWidth="16"
+            android:pathData="M256,84a172,172 0,1 1,0 344a172,172 0,1 1,0 -344z" />
         <path
-            android:fillColor="#FFF5B000"
-            android:pathData="M364,102a30,30 0,1 1,0 60a30,30 0,1 1,0 -60z" />
+            android:strokeColor="#59F2B92B"
+            android:strokeWidth="3"
+            android:pathData="M256,110a146,146 0,1 1,0 292a146,146 0,1 1,0 -292z" />
+        <group
+            android:pivotX="256"
+            android:pivotY="256"
+            android:scaleX="0.62"
+            android:scaleY="0.62">
+            <path
+                android:strokeColor="#FFFFFFFF"
+                android:strokeWidth="58"
+                android:strokeLineCap="round"
+                android:pathData="M308,155A64,64 0,1 0,256 256A64,64 0,1 1,204 357" />
+        </group>
     </group>
 </vector>

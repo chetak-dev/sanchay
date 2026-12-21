@@ -244,27 +244,35 @@ export function MadeWith({ className = '' }: { className?: string }) {
     </svg>by ISKCON Brahmapur</div>);
 }
 
-/** Sanchay mark: white "S" with a gold coin on a blue tile (same artwork as the app icon). */
+/** Sanchay mark: white "S" inside a gold coin ring on a deep-blue tile (same artwork as the app icon). */
 export function Logo({ size = 40 }: { size?: number }) {
   const id = useId().replace(/:/g, '');
   return (<svg className="logo" width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="Sanchay">
     <defs>
-      <linearGradient id={`b${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2F7BF5" /><stop offset="1" stopColor="#0A3A8C" /></linearGradient>
-      <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFD866" /><stop offset="1" stopColor="#F5A300" /></linearGradient>
+      <linearGradient id={`b${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#123A86" /><stop offset="1" stopColor="#0A2457" /></linearGradient>
+      <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFE08A" /><stop offset=".55" stopColor="#F2B92B" /><stop offset="1" stopColor="#D99600" /></linearGradient>
+      <radialGradient id={`s${id}`} cx=".25" cy=".15" r=".9"><stop offset="0" stopColor="#fff" stopOpacity=".22" /><stop offset=".6" stopColor="#fff" stopOpacity="0" /></radialGradient>
     </defs>
-    <rect width="512" height="512" rx="112" fill={`url(#b${id})`} />
-    <path d={LOGO_S} fill="none" stroke="#fff" strokeWidth="58" strokeLinecap="round" />
-    <circle cx="364" cy="132" r="30" fill={`url(#g${id})`} />
+    <rect width="512" height="512" rx="116" fill={`url(#b${id})`} />
+    <rect width="512" height="512" rx="116" fill={`url(#s${id})`} />
+    <circle cx="256" cy="256" r="172" fill="none" stroke={`url(#g${id})`} strokeWidth="16" />
+    <circle cx="256" cy="256" r="146" fill="none" stroke="#F2B92B" strokeOpacity=".35" strokeWidth="3" />
+    <path d={LOGO_S} transform={LOGO_S_FIT} fill="none" stroke="#fff" strokeWidth="58" strokeLinecap="round" />
   </svg>);
 }
 export const TEMPLE = 'ISKCON Brahmapur';
-export const LOGO_S = 'M338 170C318 142 290 130 256 130C208 130 178 158 178 194C178 238 218 250 256 258C296 266 336 278 336 322C336 360 304 386 256 386C220 386 190 372 172 344';
+/** Geometric S (512 grid); drawn at LOGO_S_FIT inside the coin ring. */
+export const LOGO_S = 'M308 155A64 64 0 1 0 256 256A64 64 0 1 1 204 357';
+export const LOGO_S_FIT = 'translate(256 256) scale(.62) translate(-256 -256)';
 
 /** Full-screen brand loader (same look as the inline splash in index.html). */
 export function Splash() {
   return (<div className="splash" role="status" aria-live="polite">
-    <div className="loader"><Logo size={72} /><svg className="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" /></svg></div>
-    <b>Hare Krishna, please wait</b>
+    <div className="loader"><svg className="ring" viewBox="0 0 128 128" aria-hidden="true">
+      <defs><linearGradient id="orbit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FFE08A" /><stop offset="1" stopColor="#F2B92B" /></linearGradient></defs>
+      <circle className="t" cx="64" cy="64" r="60" /><circle className="a" cx="64" cy="64" r="60" /></svg><Logo size={80} /></div>
+    <b>Hare Krishna</b>
+    <span className="pw">please wait<span className="dots"><i>.</i><i>.</i><i>.</i></span></span>
     <MadeWith className="on-brand" />
   </div>);
 }

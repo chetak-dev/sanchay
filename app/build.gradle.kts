@@ -43,8 +43,8 @@ android {
         create("next") {
             dimension = "edition"
             applicationIdSuffix = ".next"
-            versionCode = 2
-            versionName = "1.1.0"
+            versionCode = 3
+            versionName = "1.3.0"
             versionNameSuffix = "-next"
         }
     }

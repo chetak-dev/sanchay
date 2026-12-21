@@ -16,19 +16,20 @@
   <script>try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark'}catch(e){}</script>
   <style>
     body{margin:0}
-    #boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#0E4DA4;color:#fff;font:14px Roboto,"Segoe UI",system-ui,sans-serif;text-align:center}
-    #boot .c{position:relative;width:112px;height:112px;display:grid;place-items:center;margin-bottom:18px}
-    #boot .c .l{border-radius:22%;box-shadow:0 0 0 3px rgba(255,255,255,.22),0 12px 28px rgba(0,0,0,.3)}
-    #boot .c .r{position:absolute;inset:0;width:100%;height:100%;animation:br 1.1s linear infinite}
-    #boot .c .r circle{fill:none;stroke:#fff;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:70 220;opacity:.9}
-    #boot b{font-size:22px}#boot span{font-size:13px;opacity:.8}
-    #boot .m{position:fixed;left:0;right:0;bottom:24px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px}
+    #boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:radial-gradient(120% 80% at 50% 30%,#1B5FC7 0%,#0E4DA4 45%,#0A2F6E 100%);color:#fff;font:14px Roboto,"Segoe UI",system-ui,sans-serif;text-align:center}
+    #boot .c{position:relative;width:128px;height:128px;display:grid;place-items:center;margin-bottom:22px}
+    #boot .c .l{border-radius:22%;box-shadow:0 14px 30px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.12)}
+    #boot .c .r{position:absolute;inset:0;width:100%;height:100%}
+    #boot .c .r .t{fill:none;stroke:rgba(255,255,255,.14);stroke-width:2}
+    #boot .c .r .a{fill:none;stroke:#F2B92B;stroke-width:3.2;stroke-linecap:round;stroke-dasharray:60 320;transform-origin:64px 64px;animation:br 1.4s cubic-bezier(.5,.1,.5,.9) infinite}
+    #boot b{font-size:21px}#boot .p{font-size:13.5px;opacity:.78}
+    #boot .m{position:fixed;left:0;right:0;bottom:24px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;opacity:.8}
     @keyframes br{to{transform:rotate(360deg)}}
-    @media (prefers-reduced-motion:reduce){#boot .c .r{animation:none}}
+    @media (prefers-reduced-motion:reduce){#boot .c .r .a{animation:none}}
   </style>
 </head>
 <body>
-  <div id="root"><div id="boot" role="status"><div class="c"><svg class="l" width="72" height="72" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="bb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F7BF5"/><stop offset="1" stop-color="#0A3A8C"/></linearGradient><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD866"/><stop offset="1" stop-color="#F5A300"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bb)"/><path d="M338 170C318 142 290 130 256 130C208 130 178 158 178 194C178 238 218 250 256 258C296 266 336 278 336 322C336 360 304 386 256 386C220 386 190 372 172 344" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round"/><circle cx="364" cy="132" r="30" fill="url(#bg)"/></svg><svg class="r" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/></svg></div><b>Hare Krishna, please wait</b><span class="m">Made with <svg viewBox="0 0 24 24" width="13" height="13" fill="#FF6B6B" role="img" aria-label="love"><path d="M12 21s-7.5-4.6-9.3-9.4C1.4 8 3.6 4.5 7.2 4.5c2 0 3.5 1.1 4.8 2.8 1.3-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 7.1C19.5 16.4 12 21 12 21z"/></svg> by ISKCON Brahmapur</span></div></div>
+  <div id="root"><div id="boot" role="status"><div class="c"><svg class="r" viewBox="0 0 128 128" aria-hidden="true"><circle class="t" cx="64" cy="64" r="60"/><circle class="a" cx="64" cy="64" r="60"/></svg><svg class="l" width="80" height="80" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="bb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123A86"/><stop offset="1" stop-color="#0A2457"/></linearGradient><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset=".55" stop-color="#F2B92B"/><stop offset="1" stop-color="#D99600"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#bb)"/><circle cx="256" cy="256" r="172" fill="none" stroke="url(#bg)" stroke-width="16"/><circle cx="256" cy="256" r="146" fill="none" stroke="#F2B92B" stroke-opacity=".35" stroke-width="3"/><path d="M308 155A64 64 0 1 0 256 256A64 64 0 1 1 204 357" transform="translate(256 256) scale(.62) translate(-256 -256)" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round"/></svg></div><b>Hare Krishna</b><span class="p">please wait&hellip;</span><span class="m">Made with <svg viewBox="0 0 24 24" width="13" height="13" fill="#FF6B6B" role="img" aria-label="love"><path d="M12 21s-7.5-4.6-9.3-9.4C1.4 8 3.6 4.5 7.2 4.5c2 0 3.5 1.1 4.8 2.8 1.3-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 7.1C19.5 16.4 12 21 12 21z"/></svg> by ISKCON Brahmapur</span></div></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
