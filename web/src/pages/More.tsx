@@ -10,26 +10,29 @@ import { downloadCsv, Empty, Field, friendly, Icon, InstallCard, SheetBar, Skele
 import { describePerms, roleName, type Scope } from '../App';
 import { HOST_EMAIL } from '../firebase';
 
-/** Account page; for Site Admins it also holds Members & access (one place instead of two). */
+/** Settings page (from More): your access, backups and monthly email (Site Admin), install. Members & access is its own page. */
 export function Account({ user, orgs, s, tab = 'me' }: { user: AppUser; orgs: Org[]; s: Scope | null; tab?: 'me' | 'members' }) {
   const host = user.role === 'host';
-  const setTab = (t: 'me' | 'members') => { location.hash = t === 'members' ? 'members' : 'account'; };
+  if (host && tab === 'members') return <div className="mt12"><Members user={user} orgs={orgs} /></div>;
+  return (<div className="wrap mt12">
+    {s && <div className="card"><div className="rec static"><span className="ico soft"><Icon n="person" s={20} /></span>
+      <span className="grow"><span className="t">Your access in {s.org.name}</span><span className="s">{s.manages ? 'You manage this organization' : s.admin ? 'View only' : describePerms(s.perms)}</span></span></div></div>}
+    {host && <BackupCard auto={s?.backup ?? null} />}
+    {host && <NotifyCard />}
+    <InstallCard inline />
+  </div>);
+}
+
+/** Profile button: who you are, report a problem, version. Everything else is under More. */
+export function ProfileSheet({ user, s }: { user: AppUser; s: Scope | null }) {
+  const ui = useUI();
   return (<>
-    <div className="prof"><span className="av big">{initials(user.displayName || user.email)}</span>
-      <span className="grow"><b className="f17">{user.displayName || user.email}</b><br /><span className="o8 small">{roleName(user)} · {user.email}</span></span></div>
-    {host && <div className="wrap mt12"><div className="rng solo">
-      <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>My account</button>
-      <button className={tab === 'members' ? 'on' : ''} onClick={() => setTab('members')}>Members & access</button>
-    </div></div>}
-    {host && tab === 'members' ? <Members user={user} orgs={orgs} /> : <div className="wrap mt12">
-      {s && <div className="card"><div className="rec static"><span className="ico soft"><Icon n="person" s={20} /></span>
-        <span className="grow"><span className="t">Your access in {s.org.name}</span><span className="s">{s.manages ? 'You manage this organization' : s.admin ? 'View only' : describePerms(s.perms)}</span></span></div></div>}
-      {host && <BackupCard auto={s?.backup ?? null} />}
-      {host && <NotifyCard />}
-      <InstallCard inline />
+    <SheetBar title="Profile" onClose={ui.close} />
+    <div className="sh-body">
+      <div className="profcard"><span className="av big">{initials(user.displayName || user.email)}</span>
+        <span className="grow"><b>{user.displayName || user.email}</b><span>{user.email}</span><small>{roleName(user)}</small></span></div>
       <AboutCard user={user} s={s} />
-      <div className="faint small center mt8">Organizations, categories, appearance, app lock and sign out are under <b>More</b>.</div>
-    </div>}
+    </div>
   </>);
 }
 

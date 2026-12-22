@@ -21,6 +21,7 @@ const Account = lazy(() => loadMore().then(m => ({ default: m.Account })));
 export const OrgsSheet = lazy(() => loadMore().then(m => ({ default: m.OrgsSheet })));
 const CategoriesSheet = lazy(() => loadMore().then(m => ({ default: m.CategoriesSheet })));
 const OrgSettingsSheet = lazy(() => loadMore().then(m => ({ default: m.OrgSettingsSheet })));
+const ProfileSheet = lazy(() => loadMore().then(m => ({ default: m.ProfileSheet })));
 export const openBulkReminder = (ui: ReturnType<typeof useUI>, s: Scope) => void loadRent().then(m => m.openBulkReminder(ui, s));
 export const openRequests = (ui: ReturnType<typeof useUI>, s: Scope) => void loadReports().then(m => m.openRequests(ui, s));
 export const openRemovals = (ui: ReturnType<typeof useUI>, s: Scope) => void loadMore().then(m => m.openRemovals(ui, s));
@@ -51,7 +52,7 @@ const NAV: { id: Tab; label: string; icon: string; admin?: boolean }[] = [
   { id: 'rent', label: 'Rent', icon: 'key', admin: true },
   { id: 'stats', label: 'Reports', icon: 'chart', admin: true },
 ];
-const TITLES: Record<Tab, string> = { home: 'Home', records: 'Cashbook', rent: 'Rent', stats: 'Reports', members: 'Account & members', account: 'Account', activity: 'Activity log' };
+const TITLES: Record<Tab, string> = { home: 'Home', records: 'Cashbook', rent: 'Rent', stats: 'Reports', members: 'Members & access', account: 'My settings', activity: 'Activity log' };
 const TABS: Tab[] = ['home', 'records', 'rent', 'stats', 'members', 'account', 'activity'];
 const readHash = (): Tab => {
   const h = location.hash.replace('#', '').split('/')[0] as Tab;
@@ -147,23 +148,21 @@ export default function App({ user }: { user: AppUser }) {
     <button key={title} className={`rec mrow ${danger ? 'danger' : ''}`} onClick={onClick}>
       <span className="ico mi" style={{ '--mc': color } as CSSProperties}><Icon n={icon} s={19} /></span>
       <span className="grow"><span className="t">{title}</span>{sub && <span className="s">{sub}</span>}</span>{!danger && <Icon n="right" s={18} />}</button>);
-  // The only menu: More (organization, Sanchay, you). The avatar just opens My account.
+  // The only menu: More. The avatar just shows your profile (email, report a problem, version).
   const openMoreMenu = () => {
     const back = () => openMoreMenu();
     ui.open(<>
       <div className="sh"><span className="grow">More</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-      <button className="rec mrow meline" onClick={() => go('account')}><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
-        <span className="grow"><span className="t">{user.displayName || user.email}</span><span className="s">{roleName(user)} · My account</span></span><Icon n="right" s={18} /></button>
       {scope?.manages && <>
-        <div className="lbl menuhead">{scope.org.name}</div>
+        <div className="lbl menuhead first">{scope.org.name}</div>
         {row('tag', 'Categories', '#8B5CF6', () => ui.open(<CategoriesSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Expense categories for entries')}
         {row('gear', 'Organization settings', '#64748B', () => ui.open(<OrgSettingsSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Rent collection and other options')}
       </>}
-      <div className="lbl menuhead">Sanchay</div>
+      <div className={`lbl menuhead ${scope?.manages ? '' : 'first'}`}>Sanchay</div>
       {row('building', 'Organizations', '#0EA5E9', () => ui.open(<OrgsSheet user={user} orgs={orgs} />), `${orgs.length} organization${orgs.length === 1 ? '' : 's'}`)}
       {user.role === 'host' && row('users', 'Members & access', '#10B981', () => go('members'), 'Who can see and change what')}
       {user.role === 'host' && row('history', 'Activity log', '#F97316', () => go('activity'), 'Everything changed, by whom')}
-      {user.role === 'host' && row('folder', 'Backups & monthly email', '#6366F1', () => go('account'), 'Daily Google Drive backup')}
+      {row('person', 'My settings', '#2563EB', () => go('account'), user.role === 'host' ? 'Your access, backups, monthly email, install app' : 'Your access, install app')}
       <div className="lbl menuhead">This device</div>
       <div className="rec static mrow"><span className="ico mi" style={{ '--mc': '#F59E0B' } as CSSProperties}><Icon n="sun" s={19} /></span><span className="grow t">Appearance</span></div>
       <ThemePicker />
@@ -189,7 +188,7 @@ export default function App({ user }: { user: AppUser }) {
           <span className="grow"><span className="n"><span className="ell">{org.name}</span>{orgs.length > 1 && <Icon n="down" s={18} />}</span>
             <span className="s">{TITLES[active]}{scope && <> · <SyncTag /></>}</span></span>
         </button> : <span className="biz"><span className="n">Sanchay</span></span>}
-        <button className="me" onClick={() => go('account')} aria-label="My account">{initials(user.displayName || user.email)}</button>
+        <button className="me" onClick={() => ui.open(<ProfileSheet user={user} s={scope} />)} aria-label="Profile">{initials(user.displayName || user.email)}</button>
       </div>
       {!online && <div className="offline" role="status"><Icon n="alert" s={15} />You're offline. Changes are kept on this device and sync when you're back online.</div>}
     </header>
