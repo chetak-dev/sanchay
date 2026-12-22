@@ -1,7 +1,7 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Archive, BookText, Building2, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight,
-  CircleAlert, Delete, Download, EllipsisVertical, FileText, FingerprintPattern, Folder, History, House, IndianRupee, KeyRound, List, ListFilter, Lock, LockOpen, LogOut,
+  CircleAlert, Delete, Download, EllipsisVertical, FileText, FingerprintPattern, Folder, History, House, IndianRupee, KeyRound, LayoutGrid, List, ListFilter, Lock, LockOpen, LogOut,
   Mail, Menu, Minus, NotebookText, Pencil, Phone, Plus, Printer, ReceiptText, RefreshCw, Search, Settings, Share2, SunMoon, Tag, Trash2, User, Users, X,
   type IconNode,
 } from 'lucide';
@@ -13,7 +13,7 @@ const LUCIDE: Record<string, IconNode> = {
   alert: CircleAlert, users: Users, building: Building2, logout: LogOut, chart: ChartColumn, receipt: ReceiptText, print: Printer,
   dl: Download, edit: Pencil, trash: Trash2, history: History, phone: Phone, person: User, mail: Mail, home: House, list: List,
   gear: Settings, dots: EllipsisVertical, note: NotebookText, up: ArrowUp, dn: ArrowDown, share: Share2, sun: SunMoon, folder: Folder,
-  tag: Tag, filter: ListFilter, cin: ArrowDownLeft, cout: ArrowUpRight, archive: Archive, finger: FingerprintPattern, bksp: Delete, refresh: RefreshCw,
+  tag: Tag, filter: ListFilter, cin: ArrowDownLeft, cout: ArrowUpRight, archive: Archive, finger: FingerprintPattern, bksp: Delete, refresh: RefreshCw, grid: LayoutGrid,
 };
 const svgMarkup = (node: IconNode) => node.map(([tag, attrs]) =>
   `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${String(v)}"`).join(' ')}/>`).join('');

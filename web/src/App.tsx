@@ -19,6 +19,8 @@ const Reports = lazy(loadReports);
 const Activity = lazy(() => import('./pages/Activity'));
 const Account = lazy(() => loadMore().then(m => ({ default: m.Account })));
 export const OrgsSheet = lazy(() => loadMore().then(m => ({ default: m.OrgsSheet })));
+const CategoriesSheet = lazy(() => loadMore().then(m => ({ default: m.CategoriesSheet })));
+const OrgSettingsSheet = lazy(() => loadMore().then(m => ({ default: m.OrgSettingsSheet })));
 export const openBulkReminder = (ui: ReturnType<typeof useUI>, s: Scope) => void loadRent().then(m => m.openBulkReminder(ui, s));
 export const openRequests = (ui: ReturnType<typeof useUI>, s: Scope) => void loadReports().then(m => m.openRequests(ui, s));
 export const openRemovals = (ui: ReturnType<typeof useUI>, s: Scope) => void loadMore().then(m => m.openRemovals(ui, s));
@@ -122,6 +124,8 @@ export default function App({ user }: { user: AppUser }) {
   }, [canSync, org?.id, org?.balance, txs.data]);
 
   const nav = NAV.filter(n => (!n.admin || admin) && (n.id !== 'rent' || org?.rentOn !== false));
+  // Without Rent the bar would have three tabs; "More" takes Rent's place so New stays in the middle.
+  const showMore = admin && org?.rentOn === false;
   const allowed: Tab[] = [...nav.map(n => n.id), 'account', ...(user.role === 'host' ? ['members', 'activity'] as Tab[] : [])];
   const active: Tab = allowed.includes(tab) ? tab : 'home';
   const go = (t: Tab, r?: string) => { if (r) setReport(r); ui.close(); location.hash = t; scrollTo(0, 0); };
@@ -140,22 +144,40 @@ export default function App({ user }: { user: AppUser }) {
 
   const openOrgs = () => ui.open(<OrgPicker user={user} orgs={orgs} current={org?.id ?? null} admin={admin} pick={pickOrg} />);
 
+  const row = (icon: string, title: string, onClick: () => void, sub?: string, tone = '') => (
+    <button key={title} className="rec" onClick={onClick}><span className={`ico soft ${tone}`}><Icon n={icon} s={20} /></span>
+      <span className="grow"><span className="t">{title}</span>{sub && <span className="s">{sub}</span>}</span>{!tone && <Icon n="right" s={18} />}</button>);
+  // Shared by the avatar menu and the More tab.
+  const menuRows = <>
+    {row('building', 'Organizations', () => ui.open(<OrgsSheet user={user} orgs={orgs} />))}
+    {user.role === 'host' && row('history', 'Activity log', () => go('activity'))}
+    {row('person', user.role === 'host' ? 'Account & members' : 'Account', () => go('account'), user.role === 'host' ? 'Your account, members and access, backups' : undefined)}
+    <div className="rec static"><span className="ico soft"><Icon n="sun" s={20} /></span><span className="grow t">Appearance</span></div>
+    <ThemePicker />
+    {row('lock', 'App lock', () => ui.open(<AppLockSheet user={user} />), appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint')}
+    {row('logout', 'Sign out', () => void loadMore().then(m => m.confirmSignOut(ui)), undefined, 'red')}
+    <MadeWith />
+    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
+  </>;
   const openMe = () => ui.open(<>
     <div className="sh"><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
       <span className="grow">{user.displayName || user.email}<span className="sub">{roleName(user)}</span></span>
       <button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-    <button className="rec" onClick={() => ui.open(<OrgsSheet user={user} orgs={orgs} />)}><span className="ico soft"><Icon n="building" s={20} /></span><span className="grow t">Organizations</span><Icon n="right" s={18} /></button>
-    {user.role === 'host' && <button className="rec" onClick={() => go('activity')}><span className="ico soft"><Icon n="history" s={20} /></span><span className="grow t">Activity log</span><Icon n="right" s={18} /></button>}
-    <button className="rec" onClick={() => go('account')}><span className="ico soft"><Icon n="person" s={20} /></span>
-      <span className="grow"><span className="t">{user.role === 'host' ? 'Account & members' : 'Account'}</span>{user.role === 'host' && <span className="s">Your account, members and access, backups</span>}</span><Icon n="right" s={18} /></button>
-    <div className="rec static"><span className="ico soft"><Icon n="sun" s={20} /></span><span className="grow t">Appearance</span></div>
-    <ThemePicker />
-    <button className="rec" onClick={() => ui.open(<AppLockSheet user={user} />)}><span className="ico soft"><Icon n="lock" s={20} /></span>
-      <span className="grow"><span className="t">App lock</span><span className="s">{appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint'}</span></span><Icon n="right" s={18} /></button>
-    <button className="rec" onClick={() => void loadMore().then(m => m.confirmSignOut(ui))}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
-    <MadeWith />
-    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
+    {menuRows}
   </>);
+  const openMoreMenu = () => {
+    const back = () => openMoreMenu();
+    ui.open(<>
+      <div className="sh"><span className="grow">More</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
+      {scope?.manages && <>
+        <div className="lbl menuhead">{scope.org.name}</div>
+        {row('tag', 'Categories', () => ui.open(<CategoriesSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Expense categories for entries')}
+        {row('gear', 'Organization settings', () => ui.open(<OrgSettingsSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Rent collection and other options')}
+        <div className="lbl menuhead">You</div>
+      </>}
+      {menuRows}
+    </>);
+  };
 
   const openNew = () => {
     if (!scope) return;
@@ -173,11 +195,13 @@ export default function App({ user }: { user: AppUser }) {
 
   const dues = scope ? dueThisMonth(scope) : 0;
   const canNew = !!scope && (scope.perms.create || scope.manages);
-  const half = nav.length / 2;
+  const half = (nav.length + (showMore ? 1 : 0)) / 2;
   const tabBtn = (n: typeof NAV[number]) => (
     <button key={n.id} className={active === n.id ? 'on' : ''} onClick={() => go(n.id)}>
       <span className="nico"><Icon n={n.icon} />{n.id === 'rent' && dues > 0 && <span className="cnt">{dues}</span>}</span>{n.label}
     </button>);
+  const moreBtn = <button key="more" className="moretab" onClick={openMoreMenu} aria-haspopup="dialog"><span className="nico"><Icon n="grid" /></span>More</button>;
+  const tabs = showMore ? [...nav.map(tabBtn), moreBtn] : nav.map(tabBtn);
 
   return (<>
     <header className="appbar">
@@ -204,9 +228,9 @@ export default function App({ user }: { user: AppUser }) {
     </Suspense><MadeWith className="foot" /></main>
     <nav className="bnav">
       <div className="brandrow"><Logo size={30} />Sanchay</div>
-      {nav.slice(0, half).map(tabBtn)}
+      {tabs.slice(0, half)}
       {canNew && <button className="plus" onClick={openNew} aria-label="Add new"><span className="c"><Icon n="plus" /></span><span className="l">New</span></button>}
-      {nav.slice(half).map(tabBtn)}
+      {tabs.slice(half)}
       <MadeWith className="rail" />
     </nav>
   </>);

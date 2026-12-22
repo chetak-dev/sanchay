@@ -236,7 +236,7 @@ function RemovalsSheet({ s }: { s: Scope }) {
 }
 
 /** Categories for one organization; a new one can be added to several organizations at once. */
-function CategoriesSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser; orgs: Org[]; onBack?: () => void }) {
+export function CategoriesSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser; orgs: Org[]; onBack?: () => void }) {
   const ui = useUI();
   const live = useCategories(org.id);
   const [name, setName] = useState('');
@@ -302,7 +302,7 @@ function CategoriesSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser;
 }
 
 /** Rent collection on/off, approval limit for members' entries, and (Site Admin) the two-person check. */
-function OrgSettingsSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: Org[] }) {
+export function OrgSettingsSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser; orgs: Org[]; onBack?: () => void }) {
   const ui = useUI();
   const host = user.role === 'host';
   const users = useUsers(host);
@@ -315,7 +315,7 @@ function OrgSettingsSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: 
   const active = listed.filter(t => t.active).length, past = listed.length - active;
   const canTurnOff = !!tenants.data && !listed.length;
   const managers = (users.data ?? []).filter(u => !u.disabled && !isExpired(u) && managesOrg(u, org.id)).length;
-  const back = () => ui.open(<OrgsSheet user={user} orgs={orgs} />);
+  const back = onBack ?? (() => ui.open(<OrgsSheet user={user} orgs={orgs} />));
   const save = async () => {
     const v = limit.trim() ? parseFloat(limit) : 0;
     if (!(v >= 0)) { ui.toast('Enter a valid amount'); return; }

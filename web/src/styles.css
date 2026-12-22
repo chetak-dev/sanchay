@@ -449,6 +449,7 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .bnav .plus .l { color:var(--link); font-weight:600; }
 .bnav .plus:disabled { opacity:.5; }
 .brandrow { display:none; }
+.menuhead { margin:0; padding:12px 16px 4px; border-top:1px solid var(--line); }
 
 /* reports */
 .rcards { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:4px; }
@@ -707,6 +708,7 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
   .bnav { top:0; bottom:0; right:auto; width:240px; height:auto; flex-direction:column; align-items:stretch; border-top:0; border-right:1px solid var(--line); padding:0 12px 12px; gap:4px; }
   .brandrow { order:-2; display:flex; align-items:center; gap:10px; height:56px; margin:0 -12px 10px; padding:0 16px; background:var(--brand-dark); color:#fff; font-weight:700; font-size:17px; }
   .brandrow .logo { border-radius:22%; box-shadow:0 0 0 2px rgba(255,255,255,.25); }
+  .bnav > .moretab { display:none; }
   .bnav > button { flex:none; height:46px; flex-direction:row; justify-content:flex-start; gap:12px; padding:0 12px; font-size:14px; border-radius:12px; color:var(--text); }
   .bnav > button.on { background:var(--brand-soft); }
   .bnav > button.on .nico { background:none; }
