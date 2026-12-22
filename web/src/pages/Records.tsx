@@ -152,6 +152,8 @@ export default function Records({ s }: { s: Scope }) {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [dir, setDir] = useState(0);
   const [showAdv, setShowAdv] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const showSearch = searchOpen || !!q;
   const [tip, setTip] = useState(() => matchMedia('(pointer: coarse)').matches && !localStorage.getItem(TIP_KEY));
   const [adv, setAdv] = useState({ min: '', max: '', from: '', to: '', by: '', cat: '', status: '' });
   // Names for "Entered by": admins can read the member list; members only see themselves.
@@ -248,7 +250,7 @@ export default function Records({ s }: { s: Scope }) {
           message: <>{credit ? 'Cash in' : 'Cash out'} <b>{money(t.amount)}</b> · {label} · {dayLabel(t.date)}</> })) ui.open(<RecordEditor s={s} tx={t} initialType={t.type} />);
       } : undefined}>
       <button className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
-      <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
+      <span className="e">
         <span className="grow"><span className="tl"><span className="nm">{label}</span><VerifyTag t={t} /></span>
           <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /></span></span></span>
       <span className="amt num"><b className={credit ? 'in' : 'out'}>{credit ? '+' : '\u2212'}{money(t.amount)}</b><small>Bal {smoney(bal)}</small></span>
@@ -273,7 +275,7 @@ export default function Records({ s }: { s: Scope }) {
     <div className="hero" />
     <div className="over card">
       <div className="sum">
-        <div><div className="lbl">Cash in hand</div>
+        <div><div className="lbl">Current balance</div>
           <div className={`v num ${total < 0 ? 'out' : ''}`}>{smoney(total)}</div><div className="faint small">Till today</div></div>
         <div>
           <div className="row between"><span className="lbl">In · {spanShort}</span><b className="num in">{money(view.inn)}</b></div>
@@ -287,28 +289,31 @@ export default function Records({ s }: { s: Scope }) {
       </div>
     </div>
     <div className="wrap">
-      <div className="mpick">
-        {s.admin && <div className="rng">{RANGES.map(([v, l]) =>
-          <button key={v} className={range === v ? 'on' : ''} onClick={() => setRange(v)}>{l}</button>)}</div>}
-        {searching ? <div className="mnav"><b>{q.trim() ? 'Searching' : 'Filtering'} all months<small>{view.shown.length} match{view.shown.length === 1 ? '' : 'es'}</small></b></div>
-          : multi ? <div className="mnav"><b>{spanLabel}<small>{view.rows.length} entries</small></b></div>
-          : <div className="mnav">
+      {/* Row 1: month (or search box), period, search, filters. Row 2: All / Cash in / Cash out. */}
+      {showSearch ? <div className="cbtb">
+        <button className="tbi" onClick={() => { setQ(''); setSearchOpen(false); }} aria-label="Close search"><Icon n="left" s={20} /></button>
+        <label className="tbsearch"><Icon n="search" s={17} /><input autoFocus placeholder="Search all months" value={q} onChange={e => setQ(e.target.value)} />
+          {q && <button onClick={() => setQ('')} aria-label="Clear search"><Icon n="x" s={16} /></button>}</label>
+      </div> : <div className="cbtb">
+        {searching ? <div className="tbmonth"><b>Filtering all months<small>{view.shown.length} match{view.shown.length === 1 ? '' : 'es'}</small></b></div>
+          : multi ? <div className="tbmonth"><b>{spanLabel}<small>{view.rows.length} entries</small></b></div>
+          : <div className="tbmonth">
             <button onClick={() => goMonth(-1)} disabled={!canPrev} aria-label="Previous month"><Icon n="left" s={20} /></button>
-            <b>{periodLabel(month)}{locked && <span className="faint"> <Icon n="lock" s={14} /></span>}</b>
+            <b>{periodShort(month)}{locked && <span className="faint"> <Icon n="lock" s={13} /></span>}</b>
             <button onClick={() => goMonth(1)} disabled={!canNext} aria-label="Next month"><Icon n="right" s={20} /></button>
           </div>}
-      </div>
-      <div className="toolrow">
-        <div className="chips">
-          {([['all', 'All'], ['credit', 'Cash in'], ['debit', 'Cash out']] as const).map(([v, l]) =>
-            <button key={v} className={`chip ${filter === v ? 'on' : ''}`} onClick={() => setFilter(v)}>{l}</button>)}
-          {s.manages && (toVerify > 0 || adv.status === 'todo') && <button className={`chip vchip ${adv.status === 'todo' ? 'on' : ''}`}
-            onClick={() => setAdv(a => ({ ...a, status: a.status === 'todo' ? '' : 'todo' }))}>To verify · {toVerify}</button>}
-          <button className={`chip ${advCount ? 'on' : ''}`} onClick={() => setShowAdv(v => !v)} aria-expanded={showAdv}>
-            <Icon n="filter" s={14} /> Filters{advCount ? ` · ${advCount}` : ''}</button>
-        </div>
-        <label className="search"><Icon n="search" s={17} /><input placeholder="Search all months" value={q} onChange={e => setQ(e.target.value)} />
-          {q && <button onClick={() => setQ('')} aria-label="Clear search"><Icon n="x" s={16} /></button>}</label>
+        {s.admin && <label className="tbpill" title="Period"><select value={range} onChange={e => setRange(e.target.value as Range)} aria-label="Period">
+          {RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><Icon n="down" s={14} /></label>}
+        <button className="tbi" onClick={() => setSearchOpen(true)} aria-label="Search"><Icon n="search" s={19} /></button>
+        <button className={`tbi ${advCount || showAdv ? 'on' : ''}`} onClick={() => setShowAdv(v => !v)} aria-expanded={showAdv} aria-label="Filters">
+          <Icon n="filter" s={19} />{advCount > 0 && <span className="tbcnt">{advCount}</span>}</button>
+      </div>}
+      {showSearch && !q.trim() && <div className="tbnote">Type a name to search every month</div>}
+      <div className="tbtype">
+        {([['all', 'All'], ['credit', 'Cash in'], ['debit', 'Cash out']] as const).map(([v, l]) =>
+          <button key={v} className={filter === v ? 'on' : ''} onClick={() => setFilter(v)}>{l}</button>)}
+        {s.manages && (toVerify > 0 || adv.status === 'todo') && <button className={`vt ${adv.status === 'todo' ? 'on' : ''}`}
+          onClick={() => setAdv(a => ({ ...a, status: a.status === 'todo' ? '' : 'todo' }))}>To verify · {toVerify}</button>}
       </div>
       {showAdv && <div className="card advf">
         <div className="advgrid">

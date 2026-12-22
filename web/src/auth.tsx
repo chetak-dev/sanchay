@@ -80,7 +80,7 @@ export function SignIn({ error }: { error?: string }) {
         <p className="lg-tag">Simple, honest accounts for your temple and organizations.</p>
         {/* Illustration only: a sample of what the cashbook looks like. */}
         <div className="lg-preview" aria-hidden="true">
-          <div className="lp-top"><span>Cash in hand</span><b>₹ 52,340</b></div>
+          <div className="lp-top"><span>Current balance</span><b>₹ 52,340</b></div>
           <div className="lp-row"><span className="ico tico in"><Icon n="cin" s={18} /></span><span className="grow">Donation<small>Today, 10:30 am</small></span><b className="in">+ ₹ 5,000</b></div>
           <div className="lp-row"><span className="ico tico out"><Icon n="cout" s={18} /></span><span className="grow">Groceries<small>Today, 9:15 am</small></span><b className="out">− ₹ 1,200</b></div>
           <div className="lp-rent"><span>Rent collected · this month</span><b>72%</b></div>

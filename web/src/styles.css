@@ -352,6 +352,26 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .chip.on { border-color:var(--link); color:var(--link); background:var(--brand-soft); font-weight:600; }
 .search { flex:1; min-width:150px; display:flex; align-items:center; gap:8px; height:36px; padding:0 12px; border-radius:18px; background:var(--card); box-shadow:var(--shadow); color:var(--faint); }
 .search input { border:0; outline:0; flex:1; min-width:0; background:none; color:var(--text); }
+/* Cashbook toolbar: row 1 month / period / search / filters, row 2 All / Cash in / Cash out. */
+.cbtb { display:flex; align-items:center; gap:6px; margin:12px 0 6px; }
+.tbmonth { flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; height:40px; padding:0 2px; background:var(--card); border-radius:12px; box-shadow:var(--shadow); }
+.tbmonth b { flex:1; text-align:center; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tbmonth b small { display:block; font-size:10.5px; font-weight:400; color:var(--muted); line-height:1.1; }
+.tbmonth button { width:34px; height:34px; display:grid; place-items:center; border-radius:10px; color:var(--link); flex:none; }
+.tbmonth button:disabled { color:var(--dim); }
+.tbpill { position:relative; display:flex; align-items:center; height:40px; padding:0 8px 0 0; background:var(--card); border-radius:12px; box-shadow:var(--shadow); color:var(--link); flex:none; }
+.tbpill select { appearance:none; -webkit-appearance:none; border:0; outline:0; background:none; height:100%; padding:0 2px 0 12px; font:inherit; font-size:13px; font-weight:600; color:var(--link); cursor:pointer; }
+.tbi { position:relative; width:40px; height:40px; display:grid; place-items:center; flex:none; background:var(--card); border-radius:12px; box-shadow:var(--shadow); color:var(--muted); }
+.tbi.on { color:var(--link); background:var(--brand-soft); }
+.tbcnt { position:absolute; top:3px; right:3px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--link); color:#fff; font-size:10px; font-weight:700; display:grid; place-items:center; }
+.tbsearch { flex:1; min-width:0; display:flex; align-items:center; gap:8px; height:40px; padding:0 10px; background:var(--card); border-radius:12px; border:1.5px solid var(--link); color:var(--link); }
+.tbsearch input { border:0; outline:0; flex:1; min-width:0; background:none; color:var(--text); font-size:14.5px; }
+.tbsearch button { color:var(--faint); display:grid; place-items:center; }
+.tbnote { margin:-2px 4px 6px; font-size:11.5px; color:var(--muted); }
+.tbtype { display:flex; gap:4px; padding:3px; margin-bottom:8px; background:var(--soft); border-radius:11px; }
+.tbtype button { flex:1; height:30px; border-radius:8px; font-size:12.5px; font-weight:600; color:var(--muted); white-space:nowrap; padding:0 6px; }
+.tbtype button.on { background:var(--card); color:var(--link); box-shadow:var(--shadow); }
+.tbtype button.vt { flex:none; color:var(--warn-text); } .tbtype button.vt.on { background:var(--warn-soft); }
 .lhead { display:grid; grid-template-columns:1fr 88px 88px; padding:4px 4px 6px; font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:.05em; }
 .lhead .r { text-align:right; padding-right:10px; } .lhead .bh { display:none; }
 .daypill { text-align:center; margin:10px 0 5px; }

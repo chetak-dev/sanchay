@@ -33,7 +33,7 @@ export default function Home({ s }: { s: Scope }) {
     <div className="hero" />
     <div className="over card">
       <div className="sum">
-        <div><div className="lbl">Cash in hand</div><div className={`v num ${balance < 0 ? 'out' : ''}`}>{s.txs ? smoney(balance) : '…'}</div><div className="faint small">All-time balance</div></div>
+        <div><div className="lbl">Current balance</div><div className={`v num ${balance < 0 ? 'out' : ''}`}>{s.txs ? smoney(balance) : '…'}</div><div className="faint small">Till today</div></div>
         <div>
           <div className="row between"><span className="lbl">In · {mon}</span><b className="num in">{money(inn)}</b></div>
           <div className="row between mt8"><span className="lbl">Out · {mon}</span><b className="num out">{money(out)}</b></div>

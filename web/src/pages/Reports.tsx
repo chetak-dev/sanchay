@@ -143,7 +143,7 @@ function ReportBody({ s: initial, id }: { s: Scope; id: string }) {
         </tbody></table></div>
         <div className="faint small pad16">Generated {dayLabel(new Date())} by Sanchay · {s.org.name}. House rent and electricity are monthly bills kept outside the cashbook.</div>
       </div>}
-      {rows.length > 0 && actions(`${s.org.name} — ${title}\nTotal collected ${money(T.total)}\nExpenses ${money(T.exp)}\nHouse rent ${money(T.house)}\nElectricity ${money(T.elec)}\nFinal expenditure ${smoney(T.fin)}\nRent received ${money(T.got)}\nCash in hand ${smoney(bal)}`,
+      {rows.length > 0 && actions(`${s.org.name} — ${title}\nTotal collected ${money(T.total)}\nExpenses ${money(T.exp)}\nHouse rent ${money(T.house)}\nElectricity ${money(T.elec)}\nFinal expenditure ${smoney(T.fin)}\nRent received ${money(T.got)}\nCurrent balance ${smoney(bal)}`,
         () => downloadCsv(`${s.org.name} ${fyLabel(fy)}.csv`, [
           [`${s.org.name} — ${title}`],
           [],
