@@ -57,19 +57,17 @@ const when = (at: number) => {
   const d = new Date(at);
   return dayKey(d) === dayKey(new Date()) ? timeLabel(d) : `${dayLabel(d)}, ${timeLabel(d)}`;
 };
-/** "Last synced" line on Home; tapping it refreshes (for computers without pull-to-refresh). */
-export function SyncLine() {
+/** Sync status for the top bar, after the page title: "● Live · synced 3:42 pm". */
+export function SyncTag() {
   const { live, at } = useSyncState();
   const refreshing = useBusy();
-  const refresh = useRefresh();
   const [, tick] = useState(0);
   useEffect(() => { if (!live) return; const t = setInterval(() => tick(x => x + 1), 30_000); return () => clearInterval(t); }, [live]);
   const shown = live ? Date.now() : at;
-  return (<button className={`syncline ${live ? 'live' : ''}`} onClick={() => void refresh()} disabled={refreshing} title="Refresh">
+  return (<span className={`synctag ${live ? 'live' : ''}`} role="status">
     <i className="sdot" />
-    {refreshing ? 'Refreshing…' : <>{live ? 'Live' : navigator.onLine ? 'Connecting' : 'Offline'}{shown ? ` · last synced ${when(shown)}` : ' · showing saved entries'}</>}
-    <span className={refreshing ? 'spin' : ''}><Icon n="refresh" s={13} /></span>
-  </button>);
+    {refreshing ? 'Refreshing…' : <>{live ? 'Live' : navigator.onLine ? 'Connecting' : 'Offline'}{shown ? ` · synced ${when(shown)}` : ''}</>}
+  </span>);
 }
 
 const PULL_GO = 64;

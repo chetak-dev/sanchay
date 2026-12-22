@@ -206,6 +206,9 @@ export default function Records({ s }: { s: Scope }) {
   };
   const canAdd = s.perms.create;
   const spanLabel = searching ? 'all months' : multi ? `${periodShort(from)} – ${periodShort(to)}` : periodLabel(month);
+  const spanShort = !multi ? periodShort(month) : searching || range === 'all' ? 'All' : range === '6m' ? '6 months' : '12 months';
+  // Always the all-time balance, whichever month is being viewed.
+  const total = ledger.reduce((a, t) => a + (t.type === 'credit' ? t.amount : -t.amount), 0);
   const csv = () => downloadCsv(`${s.org.name} cashbook ${multi ? `${periodShort(from)} to ${periodShort(to)}` : periodShort(month)}.csv`, [
     ['Date', 'Time', 'Details', 'Category', 'Cash in', 'Cash out', 'Balance', ...(VERIFY_ON ? ['Status'] : [])],
     ...view.rows.map(r => [dayLabel(r.t.date), timeLabel(r.t.date), r.t.note, catNameOf(s, r.t.categoryId), r.t.type === 'credit' ? r.t.amount : '', r.t.type === 'debit' ? r.t.amount : '',
@@ -221,7 +224,10 @@ export default function Records({ s }: { s: Scope }) {
     const credit = t.type === 'credit';
     const editable = s.perms.update && !s.locks.has(periodOf(t.date));
     return (<SwipeRow key={t.id} onShare={() => shareEntry(s, t, bal)}
-      onEdit={editable ? () => ui.open(<RecordEditor s={s} tx={t} initialType={t.type} />) : undefined}>
+      onEdit={editable ? async () => {
+        if (await ui.confirm({ title: 'Edit this entry?', action: 'Edit', cancel: 'Cancel',
+          message: <>{credit ? 'Cash in' : 'Cash out'} <b>{money(t.amount)}</b> · {label} · {dayLabel(t.date)}</> })) ui.open(<RecordEditor s={s} tx={t} initialType={t.type} />);
+      } : undefined}>
       <button className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
       <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
         <span className="grow"><span className="tl"><span className="nm">{label}</span><VerifyTag t={t} /></span>
@@ -248,11 +254,11 @@ export default function Records({ s }: { s: Scope }) {
     <div className="hero" />
     <div className="over card">
       <div className="sum">
-        <div><div className="lbl">{to === cur ? 'Cash in hand' : `Closing · ${periodShort(month)}`}</div>
-          <div className={`v num ${view.closing < 0 ? 'out' : ''}`}>{smoney(view.closing)}</div><div className="faint small">Opening {smoney(view.opening)}</div></div>
+        <div><div className="lbl">Cash in hand</div>
+          <div className={`v num ${total < 0 ? 'out' : ''}`}>{smoney(total)}</div><div className="faint small">Till today</div></div>
         <div>
-          <div className="row between"><span className="lbl">Total in</span><b className="num in">{money(view.inn)}</b></div>
-          <div className="row between mt8"><span className="lbl">Total out</span><b className="num out">{money(view.out)}</b></div>
+          <div className="row between"><span className="lbl">In · {spanShort}</span><b className="num in">{money(view.inn)}</b></div>
+          <div className="row between mt8"><span className="lbl">Out · {spanShort}</span><b className="num out">{money(view.out)}</b></div>
         </div>
       </div>
       <div className="sumfoot">
@@ -531,11 +537,21 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
       && t.note.trim().toLowerCase() === note.trim().toLowerCase() && dayKey(t.date) === dayKey(when));
     if (twin && !await ui.confirm({ title: 'Possible duplicate', action: 'Add anyway', cancel: 'Don\'t add',
       message: <>{type === 'credit' ? 'Cash in' : 'Cash out'} <b>{money(value)}</b> · {twin.note} was already added on {dayLabel(twin.date)} at {timeLabel(twin.date)}{twin.pending ? ' (awaiting approval)' : ''}. Add it again?</> })) return;
-    if (tx && changedMoney && !await ui.confirm({
-      title: 'Save changes to this entry?', action: 'Save changes',
-      message: <>{tx.type === 'credit' ? 'Cash in' : 'Cash out'} {money(tx.amount)} on {dayLabel(tx.date)} will become{' '}
-        <b>{type === 'credit' ? 'cash in' : 'cash out'} {money(value)}</b> on {dayLabel(when)}. Balances after it change too.</>,
-    })) return;
+    if (tx && !dirty) { ui.toast('Nothing was changed'); back(); return; }
+    if (tx) {
+      const kind = (t: TxType) => t === 'credit' ? 'Cash in' : 'Cash out';
+      const changes: [string, string, string][] = [];
+      if (type !== tx.type) changes.push(['Type', kind(tx.type), kind(type)]);
+      if (value !== tx.amount) changes.push(['Amount', money(tx.amount), money(value)]);
+      if (date !== origDate) changes.push(['Date', dayLabel(tx.date), dayLabel(when)]);
+      if (note.trim() !== tx.note) changes.push(['Name', tx.note || '—', note.trim()]);
+      if (cat !== (tx.categoryId ?? null)) changes.push(['Category', catNameOf(s, tx.categoryId) || '—', catNameOf(s, cat) || '—']);
+      if (!await ui.confirm({
+        title: 'Save changes to this entry?', action: 'Save changes',
+        message: <><div className="chglist">{changes.map(([k, a, b]) => <div key={k}><span>{k}</span><s>{a}</s><b>{b}</b></div>)}</div>
+          {changedMoney && <div className="mt8">Balances after this entry change too.</div>}</>,
+      })) return;
+    }
     setBusy(true);
     const limit = s.org.approvalLimit;
     const pending = (APPROVALS_ON && !s.manages && limit > 0 && value > limit) || !!tx?.pending;

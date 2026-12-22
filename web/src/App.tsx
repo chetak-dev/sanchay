@@ -6,7 +6,7 @@ import {
 } from './model';
 import { Empty, Icon, Logo, MadeWith, Skeleton, Splash, ThemePicker, useOnline, useUI } from './ui';
 import { AppLockSheet, appLockOn } from './lock';
-import { PullToRefresh } from './sync';
+import { PullToRefresh, SyncTag } from './sync';
 import Home from './pages/Home';
 import Records, { openRecord } from './pages/Records';
 
@@ -196,7 +196,7 @@ export default function App({ user }: { user: AppUser }) {
         {org ? <button className="biz" onClick={openOrgs}>
           <span className="lg" style={{ background: orgColor(org.id) }}>{initials(org.name)}</span>
           <span className="grow"><span className="n"><span className="ell">{org.name}</span>{orgs.length > 1 && <Icon n="down" s={18} />}</span>
-            <span className="s">{TITLES[active]}</span></span>
+            <span className="s">{TITLES[active]}{scope && <> · <SyncTag /></>}</span></span>
         </button> : <span className="biz"><span className="n">Sanchay</span></span>}
         <button className="me" onClick={openMe} aria-label="Account">{initials(user.displayName || user.email)}</button>
       </div>
