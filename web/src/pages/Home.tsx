@@ -15,7 +15,7 @@ export default function Home({ s }: { s: Scope }) {
   const balance = ledger.reduce((a, t) => a + (t.type === 'credit' ? t.amount : -t.amount), 0);
   const alerts = alertsFor(s);
   const mon = MON[new Date().getMonth()];
-  const showRent = s.admin && !!s.tenants && !!s.payments;
+  const showRent = s.admin && s.org.rentOn && !!s.tenants && !!s.payments;
 
   const hasCats = s.cats.length > 0;
   const parts = useMemo(() => {

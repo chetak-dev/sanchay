@@ -3,9 +3,9 @@ import { logOut } from '../auth';
 import {
   addCategory, askOrgRemoval, cancelOrgRemoval, createInvite, createOrg, decideOrgRemoval, deleteInvite, exportBackup, removeMember, renameCategory, renameOrg,
   saveNotifySettings, saveOrgSettings, saveUserAccess, setCategoryRemoved, softDeleteOrg, useAuditLog, useCategories, useInvites, useNotifySettings,
-  useOrgRemoval, useOrgRemovals, usePresence, useUsers, type AccessInput, type AuditItem, type BackupStatus,
+  useOrgRemoval, useOrgRemovals, usePresence, useTenants, useUsers, type AccessInput, type AuditItem, type BackupStatus,
 } from '../data';
-import { APPROVALS_ON, dayLabel, initials, isExpired, isoDate, managesOrg, money, timeLabel, type AdminAccess, type AppUser, type Invite, type Org, type Perms, type Role } from '../model';
+import { APPROVALS_ON, dayLabel, initials, isExpired, isoDate, managesOrg, money, REMOVE_AFTER_DAYS, timeLabel, type AdminAccess, type AppUser, type Invite, type Org, type Perms, type Role } from '../model';
 import { downloadCsv, Empty, Field, friendly, Icon, InstallCard, SheetBar, Skeleton, TypedConfirm, useUI } from '../ui';
 import { describePerms, roleName, type Scope } from '../App';
 import { HOST_EMAIL } from '../firebase';
@@ -111,6 +111,7 @@ export function OrgsSheet({ user, orgs }: { user: AppUser; orgs: Org[] }) {
   const [name, setName] = useState('');
   const [cats, setCats] = useState<string[]>([]);
   const [catText, setCatText] = useState('');
+  const [rentOn, setRentOn] = useState<boolean | null>(null);
   const addCat = (c: string) => {
     const v = c.trim();
     if (v && !cats.some(x => x.toLowerCase() === v.toLowerCase())) setCats([...cats, v]);
@@ -118,9 +119,11 @@ export function OrgsSheet({ user, orgs }: { user: AppUser; orgs: Org[] }) {
   };
   const create = async () => {
     if (!cats.length) { ui.toast('Add at least one expense category'); return; }
+    if (rentOn === null) { ui.toast('Choose whether it collects rent from devotees'); return; }
     if (!await ui.confirm({ title: `Create ${name.trim()}?`, action: 'Create',
-      message: <>A new organization with its own cashbook, devotees and reports. Categories: <b>{cats.join(', ')}</b>. More can be added later.</> })) return;
-    if (await ui.run(() => createOrg(name, user.uid, cats), `${name.trim()} created`)) { setName(''); setCats([]); }
+      message: <>A new organization with its own cashbook and reports. Categories: <b>{cats.join(', ')}</b>. More can be added later.
+        <div className="mt8">Rent collection from devotees: <b>{rentOn ? 'Yes' : 'No'}</b>. This can be changed later in <Icon n="gear" s={12} /> Settings.</div></> })) return;
+    if (await ui.run(() => createOrg(name, user.uid, cats, rentOn), `${name.trim()} created`)) { setName(''); setCats([]); setRentOn(null); }
   };
   return (<>
     <SheetBar title="Organizations" onClose={ui.close} />
@@ -137,7 +140,12 @@ export function OrgsSheet({ user, orgs }: { user: AppUser; orgs: Org[] }) {
           onChange={e => setCatText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addCat(catText); }} /></div>
           <button className="btn o" disabled={!catText.trim()} onClick={() => addCat(catText)}>Add</button></div>
         <div className="faint small mt8 mb10">At least one is needed; every entry must have a category. More can be added later from <Icon n="tag" s={12} /> Categories.</div>
-        <button className="btn b wide" disabled={!name.trim() || !cats.length} onClick={() => void create()}><Icon n="plus" s={16} />Create organization</button>
+        <div className="lbl">Rent collection from devotees <span className="red">*</span></div>
+        <div className="rng solo mb10" role="radiogroup" aria-label="Rent collection">
+          <button role="radio" aria-checked={rentOn === true} className={rentOn === true ? 'on' : ''} onClick={() => setRentOn(true)}>Yes, collects rent</button>
+          <button role="radio" aria-checked={rentOn === false} className={rentOn === false ? 'on' : ''} onClick={() => setRentOn(false)}>No rent</button></div>
+        <div className="faint small mb10">With rent on, the organization gets the Rent tab for devotees, dues, reminders and receipts. Can be changed later.</div>
+        <button className="btn b wide" disabled={!name.trim() || !cats.length || rentOn === null} onClick={() => void create()}><Icon n="plus" s={16} />Create organization</button>
       </>}
     </div>
   </>);
@@ -170,7 +178,7 @@ function OrgRow({ o, user, orgs }: { o: Org; user: AppUser; orgs: Org[] }) {
       {asked && <span className="warn-t small">Removal requested by {removal!.byName}{host ? '' : ' \u2014 waiting for the Site Admin'}</span>}</span>
     {manage && <span className="iconacts">
       <button onClick={() => ui.open(<CategoriesSheet org={o} user={user} orgs={orgs} />)} aria-label={`Categories of ${o.name}`} title="Categories"><Icon n="tag" s={18} /></button>
-      {(host || APPROVALS_ON) && <button onClick={() => ui.open(<OrgSettingsSheet org={o} user={user} orgs={orgs} />)} aria-label={`Settings of ${o.name}`} title="Settings"><Icon n="gear" s={18} /></button>}
+      <button onClick={() => ui.open(<OrgSettingsSheet org={o} user={user} orgs={orgs} />)} aria-label={`Settings of ${o.name}`} title="Settings"><Icon n="gear" s={18} /></button>
       <button onClick={() => void rename()} aria-label={`Rename ${o.name}`} title="Rename"><Icon n="edit" s={18} /></button>
       {(host || !asked) && <button className="red" onClick={remove} aria-label={`Remove ${o.name}`} title={host ? 'Remove' : 'Ask the Site Admin to remove'}><Icon n="trash" s={18} /></button>}
       {!host && asked && removal!.by === user.uid && <button onClick={async () => {
@@ -293,28 +301,46 @@ function CategoriesSheet({ org, user, orgs, onBack }: { org: Org; user: AppUser;
   </>);
 }
 
-/** Approval limit for members' entries, and (Site Admin) the two-person check. */
+/** Rent collection on/off, approval limit for members' entries, and (Site Admin) the two-person check. */
 function OrgSettingsSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: Org[] }) {
   const ui = useUI();
   const host = user.role === 'host';
   const users = useUsers(host);
+  const tenants = useTenants(org.id);
   const [limit, setLimit] = useState(org.approvalLimit ? String(org.approvalLimit) : '');
   const [two, setTwo] = useState(org.twoPerson);
+  const [rentOn, setRentOn] = useState(org.rentOn);
+  // Devotees still on the lists (active or left but not yet removed) keep rent switched on.
+  const listed = (tenants.data ?? []).filter(t => !t.removed && !t.deleted);
+  const active = listed.filter(t => t.active).length, past = listed.length - active;
+  const canTurnOff = !!tenants.data && !listed.length;
   const managers = (users.data ?? []).filter(u => !u.disabled && !isExpired(u) && managesOrg(u, org.id)).length;
   const back = () => ui.open(<OrgsSheet user={user} orgs={orgs} />);
   const save = async () => {
     const v = limit.trim() ? parseFloat(limit) : 0;
     if (!(v >= 0)) { ui.toast('Enter a valid amount'); return; }
     if (two && !org.twoPerson && managers < 2) { ui.toast('Two people must manage this organization first.'); return; }
+    if (!rentOn && org.rentOn && !canTurnOff) { ui.toast('Remove all devotees first.'); return; }
     if (!await ui.confirm({ title: `Save settings for ${org.name}?`, action: 'Save',
-      message: <>{APPROVALS_ON && (v ? <>Members' entries above <b>{money(v)}</b> will wait for a manager's approval.</> : 'Members’ entries never need approval.')}
-        {host && <div className={APPROVALS_ON ? 'mt8' : ''}>{two ? 'Closing or reopening a month and restoring a devotee will need a second manager to confirm.' : 'One manager can close/reopen months and restore devotees.'}</div>}</> })) return;
+      message: <>{rentOn !== org.rentOn && <div>{rentOn ? 'Rent collection turns on: the Rent tab appears for devotees, dues and receipts.' : 'Rent collection turns off: the Rent tab and rent cards are hidden. Past rent payments stay in the reports and backups.'}</div>}
+        {APPROVALS_ON && (v ? <>Members' entries above <b>{money(v)}</b> will wait for a manager's approval.</> : 'Members’ entries never need approval.')}
+        {host && <div className="mt8">{two ? 'Closing or reopening a month and restoring a devotee will need a second manager to confirm.' : 'One manager can close/reopen months and restore devotees.'}</div>}</> })) return;
     const limitPart = APPROVALS_ON ? { approvalLimit: v } : {};
-    if (await ui.run(() => saveOrgSettings(org.id, host ? { ...limitPart, twoPerson: two } : limitPart), 'Settings saved')) back();
+    const rentPart = rentOn !== org.rentOn ? { rentOn } : {};
+    if (await ui.run(() => saveOrgSettings(org.id, host ? { ...limitPart, ...rentPart, twoPerson: two } : { ...limitPart, ...rentPart }), 'Settings saved')) back();
   };
   return (<>
     <SheetBar title="Organization settings" sub={org.name} onClose={back} />
     <div className="sh-body">
+      <div className="lbl">Rent collection from devotees</div>
+      <div className="rng solo mb8" role="radiogroup" aria-label="Rent collection">
+        <button role="radio" aria-checked={rentOn} className={rentOn ? 'on' : ''} onClick={() => setRentOn(true)}>On</button>
+        <button role="radio" aria-checked={!rentOn} className={!rentOn ? 'on' : ''} disabled={org.rentOn && !canTurnOff} onClick={() => setRentOn(false)}>Off</button></div>
+      {org.rentOn && !tenants.data && <div className="faint small mb16">Checking devotees…</div>}
+      {org.rentOn && tenants.data && !canTurnOff && <div className="note mb16"><Icon n="lock" s={16} /><span>Rent can be turned off only when no devotees are left.
+        {active > 0 && <> Offboard the <b>{active} active devotee{active > 1 ? 's' : ''}</b> first.</>}
+        {' '}Then remove {active > 0 ? 'every' : <>the <b>{past} past devotee{past > 1 ? 's' : ''}</b></>} from Rent → Past devotees (possible {REMOVE_AFTER_DAYS} days after they left).</span></div>}
+      {(!org.rentOn || canTurnOff) && <div className="faint small mb16">{rentOn ? 'The Rent tab, rent card on Home and rent reports are shown.' : 'No Rent tab, rent card or rent reports for this organization.'}</div>}
       {APPROVALS_ON && <>
       <div className="lbl">Approval for large entries</div>
       <div className="fld big"><label>Members' entries above</label><span className="rs">₹</span>

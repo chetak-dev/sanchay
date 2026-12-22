@@ -19,6 +19,8 @@ export interface Org {
   approvalLimit: number;
   /** Closing/reopening months and restoring devotees need a second manager. */
   twoPerson: boolean;
+  /** Collects rent from devotees (Rent tab, rent cards and reports). Missing = on, for organizations made before the switch. */
+  rentOn: boolean;
 }
 export type TxType = 'credit' | 'debit';
 export type MonthlyKind = 'house_rent' | 'elec_bill';
@@ -100,7 +102,7 @@ export function parseOrg(s: DocumentSnapshot): Org {
   const c = d.balanceCredit, b = d.balanceDebit;
   return { id: s.id, name: str(d.name), deleted: bool(d.deleted),
     balance: typeof c === 'number' && typeof b === 'number' ? c - b : null,
-    approvalLimit: num(d.approvalLimit), twoPerson: d.twoPerson === true };
+    approvalLimit: num(d.approvalLimit), twoPerson: d.twoPerson === true, rentOn: d.rentOn !== false };
 }
 
 export function parseTx(s: DocumentSnapshot): Tx {

@@ -244,7 +244,7 @@ export async function rejectTx(orgId: string, id: string, who: Who, note: string
   await b.commit();
 }
 
-export const saveOrgSettings = (orgId: string, s: { approvalLimit?: number; twoPerson?: boolean }) => updateDoc(org(orgId), s);
+export const saveOrgSettings = (orgId: string, s: { approvalLimit?: number; twoPerson?: boolean; rentOn?: boolean }) => updateDoc(org(orgId), s);
 /** Managers repair the organization's running totals from its entries (members' entries don't touch them). */
 export const syncOrgTotals = (orgId: string, credit: number, debit: number) =>
   updateDoc(org(orgId), { balanceCredit: credit, balanceDebit: debit });
@@ -432,10 +432,10 @@ const monthName = (p: string) => new Date(+p.slice(0, 4), +p.slice(5) - 1, 1).to
 
 /* ---------- Organizations ---------- */
 /** A new organization always starts with at least one category. */
-export async function createOrg(name: string, uid: string, categories: string[]) {
+export async function createOrg(name: string, uid: string, categories: string[], rentOn: boolean) {
   const b = writeBatch(db);
   const ref = doc(collection(db, 'organizations'));
-  b.set(ref, { name: name.trim(), createdBy: uid, deleted: false, createdAt: serverTimestamp() });
+  b.set(ref, { name: name.trim(), createdBy: uid, deleted: false, rentOn, createdAt: serverTimestamp() });
   categories.forEach(c => b.set(doc(sub(ref.id, 'categories')), { name: c.trim(), deleted: false, createdBy: uid, createdAt: serverTimestamp() }));
   await b.commit();
 }

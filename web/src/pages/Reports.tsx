@@ -20,11 +20,11 @@ const REPORTS = [
 
 export default function Reports({ s }: { s: Scope }) {
   // "close" is the old separate page; it is now part of the monthly statement.
-  const [rep, setRep] = useState(s.report === 'close' ? 'monthly' : s.report);
+  const [rep, setRep] = useState(s.report === 'close' || (s.report === 'rent' && !s.org.rentOn) ? 'monthly' : s.report);
   return (
     <div className="wrap pt12">
       <div className="rcards">
-        {REPORTS.map(r => (
+        {REPORTS.filter(r => r.id !== 'rent' || s.org.rentOn).map(r => (
           <button key={r.id} className={`rcard ${rep === r.id ? 'on' : ''}`} onClick={() => setRep(r.id)}>
             <span className="ri" style={{ background: r.c }}><Icon n={r.i} s={19} /></span><b>{r.t}</b>
           </button>))}

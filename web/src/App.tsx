@@ -121,7 +121,7 @@ export default function App({ user }: { user: AppUser }) {
     return () => clearTimeout(t);
   }, [canSync, org?.id, org?.balance, txs.data]);
 
-  const nav = NAV.filter(n => !n.admin || admin);
+  const nav = NAV.filter(n => (!n.admin || admin) && (n.id !== 'rent' || org?.rentOn !== false));
   const allowed: Tab[] = [...nav.map(n => n.id), 'account', ...(user.role === 'host' ? ['members', 'activity'] as Tab[] : [])];
   const active: Tab = allowed.includes(tab) ? tab : 'home';
   const go = (t: Tab, r?: string) => { if (r) setReport(r); ui.close(); location.hash = t; scrollTo(0, 0); };
@@ -165,7 +165,7 @@ export default function App({ user }: { user: AppUser }) {
       <div className="qa">
         {canCash && <button onClick={() => openRecord(ui, scope, undefined, 'debit')}><span className="q" style={{ background: 'var(--out)' }}><Icon n="cout" s={28} /></span>Cash out<small>Money paid / spent</small></button>}
         {canCash && <button onClick={() => openRecord(ui, scope, undefined, 'credit')}><span className="q" style={{ background: 'var(--in)' }}><Icon n="cin" s={28} /></span>Cash in<small>Money received</small></button>}
-        {scope.manages && scope.tenants && <button onClick={() => void loadRent().then(m => m.openRentPicker(ui, scope))}><span className="q" style={{ background: 'var(--warn)' }}><Icon n="key" s={24} /></span>Rent received<small>From a devotee</small></button>}
+        {scope.manages && scope.tenants && scope.org.rentOn && <button onClick={() => void loadRent().then(m => m.openRentPicker(ui, scope))}><span className="q" style={{ background: 'var(--warn)' }}><Icon n="key" s={24} /></span>Rent received<small>From a devotee</small></button>}
       </div>
       {!canCash && !scope.manages && <div className="sh-body muted">You can view {scope.org.name}, but adding is not allowed for your account.</div>}
     </>);
