@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import {
-  catColor, currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
+  catColor, currentPeriod, expectedRent, collectedRent, initials, ledgerOnly, money, MON, periodOf, smoney, sumType,
 } from '../model';
 import { Icon, InstallCard, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
@@ -44,13 +44,7 @@ export default function Home({ s }: { s: Scope }) {
         {s.admin && <button onClick={() => s.go('stats', 'monthly')}><Icon n="file" s={15} />View report</button>}
       </div>
     </div>
-    <div className="tiles">
-      {s.orgs.map(o => (
-        <button key={o.id} className={`tile ${o.id === s.org.id ? 'on' : ''}`} style={{ background: orgColor(o.id) }} onClick={() => s.pickOrg(o.id)}>
-          <span className="n ell">{o.name}</span><span className="v num">{o.id === s.org.id && s.txs ? smoney(balance) : o.balance === null ? '—' : smoney(o.balance)}</span>
-        </button>))}
-      {s.user.role === 'host' && <button className="tile add" onClick={() => ui.open(<OrgsSheet user={s.user} orgs={s.orgs} />)}><Icon n="plus" s={16} />Add</button>}
-    </div>
+    {s.orgs.length > 1 || s.user.role === 'host' ? <OrgGrid s={s} balance={balance} /> : null}
     {alerts.map(a => <button key={a.text} className={`alert ${a.remind ? 'remind' : ''}`} onClick={() => a.remind ? openBulkReminder(ui, s) : a.requests ? openRequests(ui, s)
       : a.verify ? openVerify(ui, s) : a.removals ? openRemovals(ui, s) : s.go(a.tab, a.report)}>
       <Icon n={a.remind ? 'wa' : 'alert'} s={18} /><span className="grow"><b>{a.text}</b></span><Icon n="right" s={18} /></button>)}
@@ -76,6 +70,38 @@ export default function Home({ s }: { s: Scope }) {
       <InstallCard />
     </div>}
   </>);
+}
+
+/** All organizations as a compact grid (current one first); long lists fold behind "Show all". */
+function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
+  const ui = useUI();
+  const [all, setAll] = useState(false);
+  const host = s.user.role === 'host';
+  const bal = (o: Scope['orgs'][number]) => (o.id === s.org.id && s.txs ? balance : o.balance);
+  const list = [...s.orgs].sort((a, b) => Number(b.id === s.org.id) - Number(a.id === s.org.id));
+  const FOLD = 4;
+  const shown = all ? list : list.slice(0, FOLD);
+  const total = s.orgs.reduce((a, o) => a + (bal(o) ?? 0), 0);
+  return (<div className="wrap orgs-wrap"><div className="card orgcard">
+    <div className="card-h"><h2>Organizations <span className="faint">· {s.orgs.length}</span></h2>
+      <span className="ototal"><small>All organizations</small><b className="num">{smoney(total)}</b></span></div>
+    <div className="orggrid">
+      {shown.map(o => {
+        const v = bal(o);
+        return (<button key={o.id} className={`ogt ${o.id === s.org.id ? 'on' : ''}`} style={{ '--oc': orgColor(o.id) } as CSSProperties} onClick={() => s.pickOrg(o.id)}>
+          <span className="otop"><span className="oav">{initials(o.name)}</span>
+            {o.id === s.org.id ? <span className="ocur">Current</span> : <Icon n="right" s={16} />}</span>
+          <span className="on2">{o.name}</span>
+          <span className={`ov num ${v !== null && v < 0 ? 'out' : ''}`}>{v === null ? '\u2014' : smoney(v)}</span>
+          <span className="ol">Cash in hand</span>
+        </button>);
+      })}
+      {host && (all || list.length <= FOLD) && <button className="ogt add" onClick={() => ui.open(<OrgsSheet user={s.user} orgs={s.orgs} />)}>
+        <Icon n="plus" s={18} />Add organization</button>}
+    </div>
+    {list.length > FOLD && <button className="more" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${list.length} organizations`}
+      <Icon n={all ? 'up' : 'down'} s={16} /></button>}
+  </div></div>);
 }
 
 function RentCard({ s }: { s: Scope }) {
