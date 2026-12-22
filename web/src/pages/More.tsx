@@ -12,7 +12,6 @@ import { HOST_EMAIL } from '../firebase';
 
 /** Account page; for Site Admins it also holds Members & access (one place instead of two). */
 export function Account({ user, orgs, s, tab = 'me' }: { user: AppUser; orgs: Org[]; s: Scope | null; tab?: 'me' | 'members' }) {
-  const ui = useUI();
   const host = user.role === 'host';
   const setTab = (t: 'me' | 'members') => { location.hash = t === 'members' ? 'members' : 'account'; };
   return (<>
@@ -23,22 +22,13 @@ export function Account({ user, orgs, s, tab = 'me' }: { user: AppUser; orgs: Or
       <button className={tab === 'members' ? 'on' : ''} onClick={() => setTab('members')}>Members & access</button>
     </div></div>}
     {host && tab === 'members' ? <Members user={user} orgs={orgs} /> : <div className="wrap mt12">
-      <div className="card">
-        <button className="rec" onClick={() => ui.open(<OrgsSheet user={user} orgs={orgs} />)}><span className="ico soft"><Icon n="building" s={20} /></span>
-          <span className="grow"><span className="t">Organizations</span><span className="s">{orgs.length} organization{orgs.length === 1 ? '' : 's'}{host ? ' · add, rename or remove' : ''}</span></span><Icon n="right" s={18} /></button>
-        {s && s.manages && <button className="rec" onClick={() => ui.open(<CategoriesSheet org={s.org} user={user} orgs={orgs} onBack={ui.close} />)}><span className="ico soft"><Icon n="tag" s={20} /></span>
-          <span className="grow"><span className="t">Categories</span><span className="s">{(() => { const n = s.cats.filter(c => !c.deleted).length;
-            return n ? `${n} in ${s.org.name} · add, rename or remove` : `None yet in ${s.org.name} · add some so entries can be grouped`; })()}</span></span><Icon n="right" s={18} /></button>}
-        {s && <div className="rec static"><span className="ico soft"><Icon n="person" s={20} /></span>
-          <span className="grow"><span className="t">Your access in {s.org.name}</span><span className="s">{s.manages ? 'You manage this organization' : s.admin ? 'View only' : describePerms(s.perms)}</span></span></div>}
-      </div>
+      {s && <div className="card"><div className="rec static"><span className="ico soft"><Icon n="person" s={20} /></span>
+        <span className="grow"><span className="t">Your access in {s.org.name}</span><span className="s">{s.manages ? 'You manage this organization' : s.admin ? 'View only' : describePerms(s.perms)}</span></span></div></div>}
       {host && <BackupCard auto={s?.backup ?? null} />}
       {host && <NotifyCard />}
       <InstallCard inline />
       <AboutCard user={user} s={s} />
-      <div className="card">
-        <button className="rec" onClick={() => void confirmSignOut(ui)}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
-      </div>
+      <div className="faint small center mt8">Organizations, categories, appearance, app lock and sign out are under <b>More</b>.</div>
     </div>}
   </>);
 }

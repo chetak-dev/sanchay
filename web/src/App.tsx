@@ -147,34 +147,29 @@ export default function App({ user }: { user: AppUser }) {
     <button key={title} className={`rec mrow ${danger ? 'danger' : ''}`} onClick={onClick}>
       <span className="ico mi" style={{ '--mc': color } as CSSProperties}><Icon n={icon} s={19} /></span>
       <span className="grow"><span className="t">{title}</span>{sub && <span className="s">{sub}</span>}</span>{!danger && <Icon n="right" s={18} />}</button>);
-  // Avatar menu: only what is about you.
-  const openMe = () => ui.open(<>
-    <div className="sh"><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
-      <span className="grow">{user.displayName || user.email}<span className="sub">{roleName(user)}</span></span>
-      <button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-    {row('person', 'My account', '#2563EB', () => go('account'), user.email)}
-    <div className="rec static mrow"><span className="ico mi" style={{ '--mc': '#F59E0B' } as CSSProperties}><Icon n="sun" s={19} /></span><span className="grow t">Appearance</span></div>
-    <ThemePicker />
-    {row('lock', 'App lock', '#0D9488', () => ui.open(<AppLockSheet user={user} />), appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint')}
-    {row('logout', 'Sign out', '#E5484D', () => void loadMore().then(m => m.confirmSignOut(ui)), undefined, true)}
-    <MadeWith />
-    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
-  </>);
-  // More tab: the organization and running Sanchay.
+  // The only menu: More (organization, Sanchay, you). The avatar just opens My account.
   const openMoreMenu = () => {
     const back = () => openMoreMenu();
     ui.open(<>
       <div className="sh"><span className="grow">More</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
+      <button className="rec mrow meline" onClick={() => go('account')}><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
+        <span className="grow"><span className="t">{user.displayName || user.email}</span><span className="s">{roleName(user)} · My account</span></span><Icon n="right" s={18} /></button>
       {scope?.manages && <>
-        <div className="lbl menuhead first">{scope.org.name}</div>
+        <div className="lbl menuhead">{scope.org.name}</div>
         {row('tag', 'Categories', '#8B5CF6', () => ui.open(<CategoriesSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Expense categories for entries')}
         {row('gear', 'Organization settings', '#64748B', () => ui.open(<OrgSettingsSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Rent collection and other options')}
-        <div className="lbl menuhead">Sanchay</div>
       </>}
-      {row('building', 'Organizations', '#0EA5E9', () => ui.open(<OrgsSheet user={user} orgs={orgs} />), orgs.length > 1 ? `${orgs.length} organizations` : undefined)}
+      <div className="lbl menuhead">Sanchay</div>
+      {row('building', 'Organizations', '#0EA5E9', () => ui.open(<OrgsSheet user={user} orgs={orgs} />), `${orgs.length} organization${orgs.length === 1 ? '' : 's'}`)}
       {user.role === 'host' && row('users', 'Members & access', '#10B981', () => go('members'), 'Who can see and change what')}
       {user.role === 'host' && row('history', 'Activity log', '#F97316', () => go('activity'), 'Everything changed, by whom')}
-      {user.role === 'host' && row('folder', 'Backups', '#6366F1', () => go('account'), 'Daily Google Drive backup')}
+      {user.role === 'host' && row('folder', 'Backups & monthly email', '#6366F1', () => go('account'), 'Daily Google Drive backup')}
+      <div className="lbl menuhead">This device</div>
+      <div className="rec static mrow"><span className="ico mi" style={{ '--mc': '#F59E0B' } as CSSProperties}><Icon n="sun" s={19} /></span><span className="grow t">Appearance</span></div>
+      <ThemePicker />
+      {row('lock', 'App lock', '#0D9488', () => ui.open(<AppLockSheet user={user} />), appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint')}
+      {row('logout', 'Sign out', '#E5484D', () => void loadMore().then(m => m.confirmSignOut(ui)), undefined, true)}
+      <MadeWith />
     </>);
   };
 
@@ -194,7 +189,7 @@ export default function App({ user }: { user: AppUser }) {
           <span className="grow"><span className="n"><span className="ell">{org.name}</span>{orgs.length > 1 && <Icon n="down" s={18} />}</span>
             <span className="s">{TITLES[active]}{scope && <> · <SyncTag /></>}</span></span>
         </button> : <span className="biz"><span className="n">Sanchay</span></span>}
-        <button className="me" onClick={openMe} aria-label="Account">{initials(user.displayName || user.email)}</button>
+        <button className="me" onClick={() => go('account')} aria-label="My account">{initials(user.displayName || user.email)}</button>
       </div>
       {!online && <div className="offline" role="status"><Icon n="alert" s={15} />You're offline. Changes are kept on this device and sync when you're back online.</div>}
     </header>
@@ -202,7 +197,7 @@ export default function App({ user }: { user: AppUser }) {
     <main><Suspense fallback={<Skeleton kind={active === 'stats' ? 'report' : active === 'rent' ? 'rent' : 'list'} />}>
       {active === 'members' ? <Account user={user} orgs={orgs} s={scope} tab="members" />
         : active === 'account' ? <Account user={user} orgs={orgs} s={scope} />
-        : !scope ? <Empty icon="building" title="No organization yet" text={user.role === 'host' ? 'Create your first organization from your account menu (top right).' : 'Ask the Site Admin to give you access to an organization.'} />
+        : !scope ? <Empty icon="building" title="No organization yet" text={user.role === 'host' ? 'Create your first organization from More → Organizations.' : 'Ask the Site Admin to give you access to an organization.'} />
         : active === 'home' ? <Home s={scope} />
         : active === 'activity' ? <Activity s={scope} key={scope.org.id} />
         : active === 'records' ? <Records s={scope} />
