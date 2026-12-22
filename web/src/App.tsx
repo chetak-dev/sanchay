@@ -69,6 +69,7 @@ export default function App({ user }: { user: AppUser }) {
   const admin = canViewReports(user);
   const orgsLive = useVisibleOrgs(user);
   const orgs = orgsLive.data ?? [];
+  assignOrgColors(orgs.map(o => o.id));
   const [orgId, setOrgId] = useState<string | null>(() => localStorage.getItem('orgId'));
   const org = orgs.find(o => o.id === orgId) ?? orgs[0] ?? null;
   const [tab, setTab] = useState<Tab>(readHash);
@@ -217,9 +218,28 @@ export default function App({ user }: { user: AppUser }) {
   </>);
 }
 
-const ORG_COLORS = ['#1E88E5', '#AB47BC', '#FB8C00', '#26A69A', '#EC407A', '#5C6BC0', '#8D6E63', '#43A047'];
-/** Stable per-organization tile colour. */
-export const orgColor = (id: string) => ORG_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % ORG_COLORS.length];
+const ORG_COLORS = ['#1E88E5', '#8E24AA', '#FB8C00', '#00897B', '#D81B60', '#3949AB', '#6D4C41', '#43A047',
+  '#E53935', '#00ACC1', '#9E9D24', '#546E7A', '#FFB300'];
+const idHash = (id: string) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+let orgPalette = new Map<string, string>();
+let paletteKey = '';
+/** Gives every organization its own colour: each keeps its preferred slot unless taken, then the next free one. */
+export function assignOrgColors(ids: string[]) {
+  const sorted = [...ids].sort(), key = sorted.join('|');
+  if (key === paletteKey) return;
+  paletteKey = key;
+  const used = new Set<number>(), next = new Map<string, string>();
+  sorted.forEach(id => {
+    let i = idHash(id) % ORG_COLORS.length, tries = 0;
+    while (used.has(i) && tries < ORG_COLORS.length) { i = (i + 1) % ORG_COLORS.length; tries++; }
+    if (used.has(i)) { next.set(id, `hsl(${(idHash(id) * 137.508) % 360} 55% 42%)`); return; }
+    used.add(i);
+    next.set(id, ORG_COLORS[i]);
+  });
+  orgPalette = next;
+}
+/** Stable per-organization colour. */
+export const orgColor = (id: string) => orgPalette.get(id) ?? ORG_COLORS[idHash(id) % ORG_COLORS.length];
 const DETAIL_COLORS = ['#E5372B', '#1877F2', '#F39C12', '#29B6F6', '#8E44AD', '#16A085', '#D35400', '#2C3E50', '#C2185B', '#00897B', '#5D4037', '#3949AB'];
 /** Stable colour for a record's round icon, keyed on its details text. */
 export const detailColor = (s: string) => DETAIL_COLORS[[...s.toLowerCase()].reduce((a, c) => a + c.charCodeAt(0), 0) % DETAIL_COLORS.length];
