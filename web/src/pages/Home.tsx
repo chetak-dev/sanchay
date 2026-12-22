@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import {
-  catColor, currentPeriod, expectedRent, collectedRent, initials, ledgerOnly, money, MON, periodOf, smoney, sumType,
+  catColor, currentPeriod, expectedRent, collectedRent, ledgerOnly, money, MON, periodOf, smoney, sumType,
 } from '../model';
 import { Icon, InstallCard, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
@@ -72,7 +72,7 @@ export default function Home({ s }: { s: Scope }) {
   </>);
 }
 
-/** All organizations as a compact grid (current one first); long lists fold behind "Show all". */
+/** All organizations as compact colour tiles (current one first) with each one's share of the total cash. */
 function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
   const ui = useUI();
   const [all, setAll] = useState(false);
@@ -82,22 +82,30 @@ function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
   const FOLD = 4;
   const shown = all ? list : list.slice(0, FOLD);
   const total = s.orgs.reduce((a, o) => a + (bal(o) ?? 0), 0);
+  // Shares are of the positive balances, so an overdrawn organization shows 0%.
+  const pos = s.orgs.reduce((a, o) => a + Math.max(0, bal(o) ?? 0), 0);
+  const pct = (o: Scope['orgs'][number]) => (pos ? Math.round(Math.max(0, bal(o) ?? 0) / pos * 100) : 0);
+  const byShare = [...s.orgs].sort((a, b) => (bal(b) ?? 0) - (bal(a) ?? 0));
   return (<div className="wrap orgs-wrap"><div className="card orgcard">
     <div className="card-h"><h2>Organizations <span className="faint">· {s.orgs.length}</span></h2>
-      <span className="ototal"><small>All organizations</small><b className="num">{smoney(total)}</b></span></div>
+      <span className="ototal"><small>Cash in hand, all</small><b className="num">{smoney(total)}</b></span></div>
+    {pos > 0 && <div className="ostack" role="img" aria-label="Share of cash by organization">
+      {byShare.filter(o => pct(o) > 0).map(o => <i key={o.id} style={{ flexGrow: Math.max(0, bal(o) ?? 0), background: orgColor(o.id) }} title={`${o.name}: ${pct(o)}%`} />)}</div>}
     <div className="orggrid">
       {shown.map(o => {
-        const v = bal(o);
-        return (<button key={o.id} className={`ogt ${o.id === s.org.id ? 'on' : ''}`} style={{ '--oc': orgColor(o.id) } as CSSProperties} onClick={() => s.pickOrg(o.id)}>
-          <span className="otop"><span className="oav">{initials(o.name)}</span>
-            {o.id === s.org.id ? <span className="ocur">Current</span> : <Icon n="right" s={16} />}</span>
-          <span className="on2">{o.name}</span>
-          <span className={`ov num ${v !== null && v < 0 ? 'out' : ''}`}>{v === null ? '\u2014' : smoney(v)}</span>
-          <span className="ol">Cash in hand</span>
+        const v = bal(o), p = pct(o);
+        return (<button key={o.id} className={`ogt ${o.id === s.org.id ? 'on' : ''}`} style={{ '--oc': orgColor(o.id) } as CSSProperties}
+          onClick={() => s.pickOrg(o.id)} title={o.name}>
+          <span className="oring" aria-label={`${p}% of all cash`}>
+            <svg viewBox="0 0 36 36"><circle className="tr" cx="18" cy="18" r="15.5" /><circle className="vl" cx="18" cy="18" r="15.5" pathLength="100" strokeDasharray={`${p} 100`} /></svg>
+            <b>{p}<small>%</small></b></span>
+          <span className="grow"><span className="on2">{o.name}</span>
+            <span className="ov num">{v === null ? '\u2014' : smoney(v)}</span></span>
+          {o.id === s.org.id && <span className="ocur" title="Current organization"><Icon n="check" s={12} /></span>}
         </button>);
       })}
       {host && (all || list.length <= FOLD) && <button className="ogt add" onClick={() => ui.open(<OrgsSheet user={s.user} orgs={s.orgs} />)}>
-        <Icon n="plus" s={18} />Add organization</button>}
+        <Icon n="plus" s={16} />Add organization</button>}
     </div>
     {list.length > FOLD && <button className="more" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${list.length} organizations`}
       <Icon n={all ? 'up' : 'down'} s={16} /></button>}
