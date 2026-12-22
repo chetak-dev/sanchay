@@ -5,6 +5,7 @@ import {
   type CollectionReference, type DocumentSnapshot, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { noteSnapshot } from './sync';
 import {
   parseInvite, parseOrg, parsePayment, parseTenant, parseTx, parseUser, periodOf,
   type AdminAccess, type AppUser, type Category, type Invite, type MonthlyKind, type Org, type Payment, type Perms,
@@ -82,8 +83,15 @@ export function useVisibleOrgs(u: AppUser): Live<Org[]> {
   });
 }
 
-export const useTxs = (orgId: string | null) => useLive<Tx[]>(orgId && `tx|${orgId}`, (set, fail) =>
-  onSnapshot(query(sub(orgId!, 'transactions'), orderBy('date', 'desc')), s => set(s.docs.map(parseTx).filter(t => !t.deleted)), fail));
+export const useTxs = (orgId: string | null) => useLive<Tx[]>(orgId && `tx|${orgId}`, (set, fail) => {
+  let first = true;
+  // Metadata changes too, so the sync status knows when the entries match the server.
+  return onSnapshot(query(sub(orgId!, 'transactions'), orderBy('date', 'desc')), { includeMetadataChanges: true }, s => {
+    noteSnapshot(s.metadata.fromCache);
+    if (first || s.docChanges().length) set(s.docs.map(parseTx).filter(t => !t.deleted));
+    first = false;
+  }, fail);
+});
 /** Recycle bin: deleted (and rejected) entries, newest deletion first. */
 export interface DeletedTx extends Tx { deletedAt: Date | null; deletedByName: string; rejected: boolean }
 export const useDeletedTxs = (orgId: string | null) => useLive<DeletedTx[]>(orgId && `txd|${orgId}`, (set, fail) =>

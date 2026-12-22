@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { addCategory, addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
   currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, MON, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON, catColor,
   periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
 } from '../model';
-import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI } from '../ui';
+import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI, whatsapp } from '../ui';
 import { useLatestScope, whoOf, type Scope } from '../App';
 import { HistoryList } from '../History';
 
@@ -26,6 +26,58 @@ export const VerifyTag = ({ t }: { t: Tx }) => needsVerify(t) ? <span className=
 export const catNameOf = (s: Scope, id: string | null) => (id && s.cats.find(c => c.id === id)?.name) || '';
 
 export const openVerify = (ui: UIApi, s: Scope, period?: string) => ui.open(<VerifySheet s={s} period={period} />);
+
+/** Entry as plain text, shared through the phone's share menu (or WhatsApp when there is none). */
+function shareEntry(s: Scope, t: Tx, bal?: number) {
+  const cat = catNameOf(s, t.categoryId);
+  const text = [`*${s.org.name}*`, `${t.type === 'credit' ? 'Cash in' : 'Cash out'}: ${money(t.amount)}`, t.note, cat && `Category: ${cat}`,
+    `Date: ${dayLabel(t.date)}, ${timeLabel(t.date)}`, bal !== undefined && `Balance after: ${smoney(bal)}`, '— Sanchay'].filter(Boolean).join('\n');
+  if (navigator.share) void navigator.share({ text }).catch(() => undefined);
+  else whatsapp('', text);
+}
+
+const SWIPE_GO = 76;
+const TIP_KEY = 'swipeTipSeen';
+/** Touch screens: swipe an entry right to share it, left to edit it. A tap still opens it. */
+function SwipeRow({ children, onShare, onEdit }: { children: ReactNode; onShare: () => void; onEdit?: () => void }) {
+  const st = useRef<{ x: number; y: number; on: boolean | null; d: number } | null>(null);
+  const dragged = useRef(false);
+  const [dx, setDx] = useState(0);
+  const [side, setSide] = useState<'l' | 'r' | null>(null);
+  const start = (e: TouchEvent) => { dragged.current = false; st.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, on: null, d: 0 }; };
+  const move = (e: TouchEvent) => {
+    const s = st.current;
+    if (!s) return;
+    const mx = e.touches[0].clientX - s.x, my = e.touches[0].clientY - s.y;
+    if (s.on === null) {
+      if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+      s.on = Math.abs(mx) > Math.abs(my) * 1.3;
+      if (!s.on) { st.current = null; return; }
+      dragged.current = true;
+    }
+    const d = Math.max(onEdit ? -120 : 0, Math.min(120, mx));
+    if ((Math.abs(d) >= SWIPE_GO) !== (Math.abs(s.d) >= SWIPE_GO)) navigator.vibrate?.(8);
+    s.d = d;
+    setDx(d);
+    if (d) setSide(d > 0 ? 'l' : 'r');
+  };
+  const end = () => {
+    const s = st.current;
+    st.current = null;
+    if (!s?.on) return;
+    setDx(0);
+    if (s.d >= SWIPE_GO || s.d <= -SWIPE_GO) localStorage.setItem(TIP_KEY, '1');
+    if (s.d >= SWIPE_GO) onShare();
+    else if (s.d <= -SWIPE_GO) onEdit?.();
+  };
+  const go = Math.abs(dx) >= SWIPE_GO;
+  return (<div className={`swr ${dx ? 'drag' : ''}`} onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
+    onClickCapture={e => { if (dragged.current) { e.stopPropagation(); e.preventDefault(); dragged.current = false; } }}>
+    {side && <div className={`swa ${side} ${go ? 'go' : ''}`} aria-hidden="true">
+      <Icon n={side === 'l' ? 'share' : 'edit'} s={20} />{side === 'l' ? 'Share' : 'Edit'}</div>}
+    <div className="swc" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>{children}</div>
+  </div>);
+}
 
 /** Managers tick member entries as checked (all ticked to start). Unticked ones simply stay unverified. */
 function VerifySheet({ s: initial, period }: { s: Scope; period?: string }) {
@@ -87,6 +139,7 @@ export default function Records({ s }: { s: Scope }) {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [dir, setDir] = useState(0);
   const [showAdv, setShowAdv] = useState(false);
+  const [tip, setTip] = useState(() => matchMedia('(pointer: coarse)').matches && !localStorage.getItem(TIP_KEY));
   const [adv, setAdv] = useState({ min: '', max: '', from: '', to: '', by: '', cat: '', status: '' });
   // Names for "Entered by": admins can read the member list; members only see themselves.
   const people = useUsers(s.admin && s.user.adminAccess !== 'audit');
@@ -142,7 +195,7 @@ export default function Records({ s }: { s: Scope }) {
   const canPrev = month > first, canNext = month < cur;
   const goMonth = (n: number) => { setDir(n); setMonth(shift(month, n)); };
   // Horizontal swipe on the list changes month (only in single-month view, not while searching).
-  const onTouchStart = (e: TouchEvent) => { swipe.current = multi ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
+  const onTouchStart = (e: TouchEvent) => { swipe.current = multi || (e.target as Element).closest('.swr') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
   const onTouchEnd = (e: TouchEvent) => {
     const st = swipe.current; swipe.current = null;
     if (!st) return;
@@ -166,7 +219,10 @@ export default function Records({ s }: { s: Scope }) {
   const rowEl = ({ t, bal }: (typeof view.shown)[number]) => {
     const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
     const credit = t.type === 'credit';
-    return (<button key={t.id} className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
+    const editable = s.perms.update && !s.locks.has(periodOf(t.date));
+    return (<SwipeRow key={t.id} onShare={() => shareEntry(s, t, bal)}
+      onEdit={editable ? () => ui.open(<RecordEditor s={s} tx={t} initialType={t.type} />) : undefined}>
+      <button className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
       <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
         <span className="grow"><span className="tl"><span className="nm">{label}</span><VerifyTag t={t} /></span>
           <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /></span></span></span>
@@ -174,7 +230,7 @@ export default function Records({ s }: { s: Scope }) {
       <span className="c o num">{credit ? '' : money(t.amount)}</span>
       <span className="c i num">{credit ? money(t.amount) : ''}</span>
       <span className="bc num">{smoney(bal)}</span>
-    </button>);
+    </button></SwipeRow>);
   };
   // Entries of one day share a card; the date sits in a calendar-style rail on its left instead of a header.
   const today = dayKey(new Date());
@@ -265,6 +321,9 @@ export default function Records({ s }: { s: Scope }) {
         {waiting.map(t => <RecordRow key={t.id} t={t} org={s.manages ? 'Tap to approve or reject' : 'Waiting for a manager'} onClick={() => openRecord(ui, s, t)} />)}
       </div>}
       {searching && view.shown.length > 0 && <div className="note"><Icon n="search" s={16} /><span>{view.shown.length} matching entr{view.shown.length === 1 ? 'y' : 'ies'}: in <b className="in">{money(view.found.inn)}</b> · out <b className="out">{money(view.found.out)}</b></span></div>}
+      {tip && view.shown.length > 0 && <div className="note tipnote"><Icon n="share" s={16} />
+        <span className="grow">Tip: swipe an entry <b>right to share</b> it{s.perms.update ? <>, <b>left to edit</b> it</> : ''}.</span>
+        <button className="x" onClick={() => { localStorage.setItem(TIP_KEY, '1'); setTip(false); }} aria-label="Hide tip"><Icon n="x" s={16} /></button></div>}
       <div className={`swipe ${dir > 0 ? 'from-r' : dir < 0 ? 'from-l' : ''}`} key={multi ? 'multi' : month} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="lhead ledger"><span>Entries{multi && !searching && groups.length > 1 && <button className="link-btn" onClick={toggleAll}>{anyOpen ? 'Collapse all' : 'Expand all'}</button>}</span>
         <span className="r">Cash out</span><span className="r">Cash in</span><span className="r bh">Balance</span></div>

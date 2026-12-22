@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import './styles.css';
 import { Blocked, SignIn, useAuth } from './auth';
+import { LockGate } from './lock';
 import { applyTheme, Splash, UIProvider, UpdateGate } from './ui';
 import App from './App';
 
@@ -13,7 +14,7 @@ function Root() {
   if (s.status === 'loading') return <Splash />;
   if (s.status === 'signedOut') return <SignIn key={s.error ?? ''} error={s.error} />;
   if (s.status === 'blocked') return <Blocked email={s.email} disabled={s.disabled} ended={s.ended} />;
-  return <App user={s.user} />;
+  return <LockGate user={s.user}><App user={s.user} /></LockGate>;
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -5,6 +5,8 @@ import {
   type AppUser, type Category, type Org, type Payment, type Perms, type Tenant, type Tx,
 } from './model';
 import { Empty, Icon, Logo, MadeWith, Skeleton, Splash, ThemePicker, useOnline, useUI } from './ui';
+import { AppLockSheet, appLockOn } from './lock';
+import { PullToRefresh } from './sync';
 import Home from './pages/Home';
 import Records, { openRecord } from './pages/Records';
 
@@ -159,6 +161,8 @@ export default function App({ user }: { user: AppUser }) {
       <span className="grow"><span className="t">{user.role === 'host' ? 'Account & members' : 'Account'}</span>{user.role === 'host' && <span className="s">Your account, members and access, backups</span>}</span><Icon n="right" s={18} /></button>
     <div className="rec static"><span className="ico soft"><Icon n="sun" s={20} /></span><span className="grow t">Appearance</span></div>
     <ThemePicker />
+    <button className="rec" onClick={() => ui.open(<AppLockSheet user={user} />)}><span className="ico soft"><Icon n="lock" s={20} /></span>
+      <span className="grow"><span className="t">App lock</span><span className="s">{appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint'}</span></span><Icon n="right" s={18} /></button>
     <button className="rec" onClick={() => void loadMore().then(m => m.confirmSignOut(ui))}><span className="ico soft red"><Icon n="logout" s={20} /></span><span className="grow t">Sign out</span></button>
     <MadeWith />
     <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
@@ -198,6 +202,7 @@ export default function App({ user }: { user: AppUser }) {
       </div>
       {!online && <div className="offline" role="status"><Icon n="alert" s={15} />You're offline. Changes are kept on this device and sync when you're back online.</div>}
     </header>
+    {scope && <PullToRefresh />}
     <main><Suspense fallback={<Skeleton kind={active === 'stats' ? 'report' : active === 'rent' ? 'rent' : 'list'} />}>
       {active === 'members' ? <Account user={user} orgs={orgs} s={scope} tab="members" />
         : active === 'account' ? <Account user={user} orgs={orgs} s={scope} />

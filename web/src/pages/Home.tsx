@@ -5,6 +5,7 @@ import {
 import { Icon, InstallCard, Skeleton, useUI } from '../ui';
 import { alertsFor, detailColor, openBulkReminder, openRemovals, openRequests, orgColor, OrgsSheet, type Scope } from '../App';
 import { catNameOf, RecordRow, openRecord, openVerify } from './Records';
+import { SyncLine } from '../sync';
 
 export default function Home({ s }: { s: Scope }) {
   const ui = useUI();
@@ -44,6 +45,7 @@ export default function Home({ s }: { s: Scope }) {
         {s.admin && <button onClick={() => s.go('stats', 'monthly')}><Icon n="file" s={15} />Report</button>}
       </div>
     </div>
+    <div className="wrap synrow"><SyncLine /></div>
     {s.orgs.length > 1 || s.user.role === 'host' ? <OrgGrid s={s} balance={balance} /> : null}
     {alerts.map(a => <button key={a.text} className={`alert ${a.remind ? 'remind' : ''}`} onClick={() => a.remind ? openBulkReminder(ui, s) : a.requests ? openRequests(ui, s)
       : a.verify ? openVerify(ui, s) : a.removals ? openRemovals(ui, s) : s.go(a.tab, a.report)}>

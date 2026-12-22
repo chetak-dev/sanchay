@@ -22,6 +22,8 @@
 :root[data-theme="dark"] .rcpt img { box-shadow:0 0 0 1px var(--line); }
 * { box-sizing:border-box; }
 html, body { margin:0; }
+/* The app has its own pull-to-refresh, so the browser's must not reload the page. */
+html { overscroll-behavior-y:contain; }
 body { font:14.5px/1.45 "Inter Variable", Inter, Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; font-feature-settings:"cv05", "ss03"; letter-spacing:-.005em; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
 button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
 button:disabled { cursor:default; }
@@ -228,7 +230,46 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .tile.on { box-shadow:0 0 0 3px #fff inset, 0 1px 3px rgba(0,0,0,.18); }
 .tile.add { background:var(--card); color:var(--link); border:1.5px dashed var(--link); display:flex; align-items:center; justify-content:center; gap:6px; font-weight:600; text-transform:uppercase; font-size:12px; box-shadow:none; width:96px; }
 /* Home: organizations as a compact 2/3/4-column grid inside one card. */
-.orgs-wrap { margin-top:12px; } .orgcard { margin-bottom:0; }
+.orgs-wrap { margin-top:10px; } .orgcard { margin-bottom:0; }
+/* Home: live / last-synced line under the summary card; tap to refresh. */
+.synrow { display:flex; justify-content:center; margin-top:8px; }
+.syncline { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:14px; font-size:12px; color:var(--muted); }
+.syncline:hover:not(:disabled) { background:var(--hover); }
+.syncline .sdot { width:7px; height:7px; border-radius:50%; background:#E0A100; } .syncline.live .sdot { background:var(--in); box-shadow:0 0 0 3px color-mix(in srgb, var(--in) 18%, transparent); }
+.syncline .spin, .ptr.busy span { display:inline-grid; animation:spin .8s linear infinite; }
+/* Pull to refresh: a round badge that slides down under the top bar. */
+.ptr { position:fixed; top:56px; left:50%; z-index:19; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; background:var(--card); color:var(--faint); box-shadow:0 2px 10px rgba(16,24,40,.18); pointer-events:none; }
+.ptr.go, .ptr.busy { color:var(--link); }
+.ptr span { display:inline-grid; }
+/* App lock screen and PIN pad. */
+.applock { position:fixed; inset:0; z-index:70; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px 20px calc(16px + env(safe-area-inset-bottom)); background:radial-gradient(120% 80% at 50% 20%, #1B5FC7 0%, #0E4DA4 45%, #0A2F6E 100%); color:#fff; touch-action:none; overscroll-behavior:contain; }
+.applock .hk { margin:10px 0 14px; font-size:13px; letter-spacing:.04em; color:#FFE08A; font-weight:600; }
+.applock .forgot { margin-top:12px; padding:8px 14px; color:rgba(255,255,255,.85); font-size:13.5px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.pinpad { display:flex; flex-direction:column; align-items:center; width:100%; max-width:300px; }
+.pinpad .pt { font-size:19px; font-weight:700; }
+.pinpad .ps { font-size:13px; opacity:.8; margin-top:2px; text-align:center; }
+.pdots { display:flex; gap:18px; margin:18px 0 6px; }
+.pdots i { width:14px; height:14px; border-radius:50%; border:2px solid currentColor; transition:background .12s, transform .12s; }
+.pdots i.on { background:currentColor; transform:scale(1.1); }
+.pdots.shake { animation:pshake .4s; }
+@keyframes pshake { 20%,60% { transform:translateX(-9px); } 40%,80% { transform:translateX(9px); } }
+.perr { min-height:36px; max-width:280px; font-size:13px; font-weight:600; color:#FFD27A; text-align:center; }
+.pkeys { display:grid; grid-template-columns:repeat(3, 70px); gap:12px 26px; margin-top:6px; }
+.pkeys button { width:70px; height:70px; border-radius:50%; display:grid; place-items:center; font-size:27px; font-weight:500; color:inherit; background:rgba(255,255,255,.13); }
+.pkeys button:active:not(:disabled) { background:rgba(255,255,255,.3); }
+.pkeys button:disabled { opacity:.45; }
+.pkeys .fn { background:none; } .pkeys .fn:disabled { opacity:.3; }
+.pinpad.light { color:var(--text); padding:6px 0; }
+.pinpad.light .ps { color:var(--muted); opacity:1; }
+.pinpad.light .pdots { color:var(--link); }
+.pinpad.light .perr { color:var(--out); }
+.pinpad.light .pkeys button { background:var(--soft); } .pinpad.light .pkeys .fn { background:none; color:var(--muted); }
+.pinpad.light .pkeys button:active:not(:disabled) { background:var(--brand-soft); }
+@media (max-height:640px) { .pkeys { grid-template-columns:repeat(3, 58px); gap:8px 24px; } .pkeys button { width:58px; height:58px; font-size:23px; } .applock .logo { display:none; } }
+.lockinfo { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; padding:10px 4px; }
+.lockinfo .bigico { width:64px; height:64px; border-radius:20px; display:grid; place-items:center; background:var(--brand-soft); color:var(--link); margin-bottom:6px; }
+.lockinfo b { font-size:17px; }
+.lockbio input { width:20px; height:20px; accent-color:var(--link); flex:none; }
 .orggrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; padding:4px 12px 12px; }
 @media (min-width:600px) { .orggrid { grid-template-columns:repeat(3, minmax(0,1fr)); } }
 @media (min-width:1200px) { .orggrid { grid-template-columns:repeat(4, minmax(0,1fr)); } }
@@ -343,7 +384,15 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .dgut.today { background:var(--brand-soft); } .dgut.today .dg b, .dgut.today .dg small { color:var(--link); }
 .drows { flex:1; min-width:0; }
 .erow { display:grid; grid-template-columns:1fr auto; align-items:center; width:100%; min-height:62px; text-align:left; }
-.erow + .erow { border-top:1px solid var(--line); }
+.swr + .swr { border-top:1px solid var(--line); }
+/* Swipe actions: the row slides over a green Share (right) or blue Edit (left) layer. */
+.swr { position:relative; overflow:hidden; touch-action:pan-y; }
+.swc { position:relative; background:var(--card); transition:transform .22s cubic-bezier(.2,.8,.2,1); }
+.swr.drag .swc { transition:none; }
+.swa { position:absolute; inset:0; display:flex; align-items:center; gap:8px; padding:0 20px; color:#fff; font-size:13px; font-weight:700; letter-spacing:.02em; }
+.swa.l { background:#1FA855; } .swa.r { background:var(--link); flex-direction:row-reverse; }
+.swa .i { transition:transform .15s; } .swa.go .i { transform:scale(1.25); }
+.tipnote { align-items:center; } .tipnote .x { width:30px; height:30px; display:grid; place-items:center; color:var(--muted); flex:none; }
 .erow:hover { background:var(--hover); }
 .erow .e { display:flex; gap:10px; align-items:center; padding:10px 4px 10px 10px; min-width:0; }
 .erow .e .ico { width:34px; height:34px; }
