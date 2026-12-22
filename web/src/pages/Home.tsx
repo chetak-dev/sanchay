@@ -83,14 +83,8 @@ function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
   // Fixed order so tiles never jump; when folded, the current organization takes the last visible slot if needed.
   const curIdx = list.findIndex(o => o.id === s.org.id);
   const shown = all ? list : curIdx < FOLD ? list.slice(0, FOLD) : [...list.slice(0, FOLD - 1), list[curIdx]];
-  // Shares are of the positive balances, so an overdrawn organization is left out of the bar.
-  const pos = s.orgs.reduce((a, o) => a + Math.max(0, bal(o) ?? 0), 0);
-  const pct = (o: Scope['orgs'][number]) => (pos ? Math.round(Math.max(0, bal(o) ?? 0) / pos * 100) : 0);
-  const byShare = [...s.orgs].sort((a, b) => (bal(b) ?? 0) - (bal(a) ?? 0));
   return (<div className="wrap orgs-wrap"><div className="card orgcard">
     <div className="card-h"><h2>Organizations <span className="faint">· {s.orgs.length}</span></h2></div>
-    {pos > 0 && <div className="ostack" role="img" aria-label="Share of cash by organization">
-      {byShare.filter(o => pct(o) > 0).map(o => <i key={o.id} style={{ flexGrow: Math.max(0, bal(o) ?? 0), background: orgColor(o.id) }} title={`${o.name}: ${pct(o)}%`} />)}</div>}
     <div className="orggrid">
       {shown.map(o => {
         const v = bal(o);
