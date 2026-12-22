@@ -408,6 +408,10 @@ main { padding-bottom:calc(84px + env(safe-area-inset-bottom)); max-width:1100px
 .drows { flex:1; min-width:0; }
 .erow { display:grid; grid-template-columns:1fr auto; align-items:center; width:100%; min-height:52px; text-align:left; }
 .erow + .erow { border-top:1px solid var(--line); }
+/* Soft green for cash in, soft red for cash out, with a coloured edge. */
+.erow.cin { background:color-mix(in srgb, var(--in) 7%, var(--card)); box-shadow:inset 3px 0 0 color-mix(in srgb, var(--in) 55%, transparent); }
+.erow.cout { background:color-mix(in srgb, var(--out) 6%, var(--card)); box-shadow:inset 3px 0 0 color-mix(in srgb, var(--out) 45%, transparent); }
+.erow.cin:hover { background:color-mix(in srgb, var(--in) 12%, var(--card)); } .erow.cout:hover { background:color-mix(in srgb, var(--out) 10%, var(--card)); }
 .tipnote { align-items:center; } .tipnote .x { width:30px; height:30px; display:grid; place-items:center; color:var(--muted); flex:none; }
 .erow:hover { background:var(--hover); }
 .erow .e { display:flex; gap:9px; align-items:center; padding:7px 4px 7px 9px; min-width:0; }

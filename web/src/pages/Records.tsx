@@ -194,7 +194,7 @@ export default function Records({ s }: { s: Scope }) {
   const rowEl = ({ t, bal }: (typeof view.shown)[number]) => {
     const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
     const credit = t.type === 'credit';
-    return (<button key={t.id} className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
+    return (<button key={t.id} className={`erow ${credit ? 'cin' : 'cout'}`} onClick={() => openRecord(ui, s, t, t.type, bal)}>
       <span className="e">
         <span className="grow"><span className="tl"><span className="nm">{label}</span><VerifyTag t={t} /></span>
           <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /></span></span></span>
