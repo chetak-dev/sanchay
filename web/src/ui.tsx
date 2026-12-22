@@ -1,6 +1,6 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, BookText, Building2, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight,
+  ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, Archive, BookText, Building2, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight,
   CircleAlert, Download, EllipsisVertical, FileText, Folder, History, House, IndianRupee, KeyRound, List, ListFilter, Lock, LockOpen, LogOut,
   Mail, Menu, Minus, NotebookText, Pencil, Phone, Plus, Printer, ReceiptText, Search, Settings, Share2, SunMoon, Tag, Trash2, User, Users, X,
   type IconNode,
@@ -13,7 +13,7 @@ const LUCIDE: Record<string, IconNode> = {
   alert: CircleAlert, users: Users, building: Building2, logout: LogOut, chart: ChartColumn, receipt: ReceiptText, print: Printer,
   dl: Download, edit: Pencil, trash: Trash2, history: History, phone: Phone, person: User, mail: Mail, home: House, list: List,
   gear: Settings, dots: EllipsisVertical, note: NotebookText, up: ArrowUp, dn: ArrowDown, share: Share2, sun: SunMoon, folder: Folder,
-  tag: Tag, filter: ListFilter, cin: ArrowDownLeft, cout: ArrowUpRight,
+  tag: Tag, filter: ListFilter, cin: ArrowDownLeft, cout: ArrowUpRight, archive: Archive,
 };
 const svgMarkup = (node: IconNode) => node.map(([tag, attrs]) =>
   `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${String(v)}"`).join(' ')}/>`).join('');

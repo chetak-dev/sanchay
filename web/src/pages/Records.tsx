@@ -200,9 +200,9 @@ export default function Records({ s }: { s: Scope }) {
         </div>
       </div>
       <div className="sumfoot">
-        {s.admin && <button onClick={() => s.go('stats', 'cash')}><Icon n="file" s={15} />View report</button>}
+        {s.admin && <button onClick={() => s.go('stats', 'cash')}><Icon n="file" s={15} />Report</button>}
         <button onClick={csv} disabled={!view.rows.length}><Icon n="dl" s={15} />Download</button>
-        {s.manages && <button onClick={() => ui.open(<RecycleBin s={s} />)}><Icon n="trash" s={15} />Deleted</button>}
+        {s.manages && <button onClick={() => ui.open(<RecycleBin s={s} />)}><Icon n="archive" s={15} />Archived</button>}
       </div>
     </div>
     <div className="wrap">
@@ -302,13 +302,13 @@ function RecycleBin({ s: initial }: { s: Scope }) {
     await ui.run(() => restoreTx(s.org.id, t.id, whoOf(s)), 'Entry restored');
   };
   return (<>
-    <SheetBar title="Deleted entries" sub={s.org.name} onClose={ui.close} />
+    <SheetBar title="Archived entries" sub={s.org.name} onClose={ui.close} />
     <div className="sh-body">
-      <div className="note"><Icon n="trash" s={16} /><span>Deleted entries are never erased. Restore one to count it again.</span></div>
-      <label className="search mb10"><Icon n="search" s={17} /><input placeholder="Search deleted entries" value={q} onChange={e => setQ(e.target.value)} /></label>
-      {bin.error ? <div className="muted">Couldn't load deleted entries.</div>
+      <div className="note"><Icon n="archive" s={16} /><span>Deleted entries are archived here and never erased. Restore one to count it again.</span></div>
+      <label className="search mb10"><Icon n="search" s={17} /><input placeholder="Search archived entries" value={q} onChange={e => setQ(e.target.value)} /></label>
+      {bin.error ? <div className="muted">Couldn't load archived entries.</div>
         : !bin.data ? <div className="muted">Hare Krishna, please wait…</div>
-        : !list.length ? <Empty icon="trash" title={needle ? 'Nothing matches' : 'Nothing deleted'} />
+        : !list.length ? <Empty icon="archive" title={needle ? 'Nothing matches' : 'Nothing archived'} />
         : list.slice(0, 300).map(t => {
           const locked = s.locks.has(periodOf(t.date));
           return (<div key={t.id} className="rec static boxed mb6">
@@ -332,7 +332,7 @@ function suggestions(ledger: Tx[], type: TxType): string[] {
 
 const DELETE_REASONS = ['Entered twice', 'Wrong amount', 'Wrong date', 'Wrong organization'];
 
-/** Deleting is deliberately slow: pick a reason and type the amount. It still goes to Deleted entries and can be restored. */
+/** Deleting is deliberately slow: pick a reason and type the amount. It still goes to Archived and can be restored. */
 function DeleteEntrySheet({ s, tx }: { s: Scope; tx: Tx }) {
   const ui = useUI();
   const [why, setWhy] = useState('');
@@ -361,7 +361,7 @@ function DeleteEntrySheet({ s, tx }: { s: Scope; tx: Tx }) {
       {why === 'Other' && <Field label="Reason"><input value={other} maxLength={120} autoFocus onChange={e => setOther(e.target.value)} placeholder="e.g. Added by mistake" /></Field>}
       <div className="lbl mt12">2 · Type the amount <b>{amountText}</b> to confirm <span className="red">*</span></div>
       <div className="fld big"><span className="rs">₹</span><input inputMode="decimal" value={typed} placeholder="Type the amount" onChange={e => setTyped(e.target.value)} /></div>
-      <div className="note"><Icon n="trash" s={16} /><span>The entry leaves the cashbook and the balance changes. It is kept in <b>Deleted entries</b>, where a manager can restore it, and the reason is saved in its history.</span></div>
+      <div className="note"><Icon n="trash" s={16} /><span>The entry leaves the cashbook and the balance changes. It is kept in <b>Archived</b> in the Cashbook, where a manager can restore it, and the reason is saved in its history.</span></div>
     </div>
     <div className="sh-acts">
       <button className="btn o" onClick={() => ui.open(<EntryView s={s} tx={tx} />)}>Keep entry</button>

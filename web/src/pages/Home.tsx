@@ -41,7 +41,7 @@ export default function Home({ s }: { s: Scope }) {
       </div>
       <div className="sumfoot">
         <button onClick={() => s.go('records')}><Icon n="book" s={15} />Open cashbook</button>
-        {s.admin && <button onClick={() => s.go('stats', 'monthly')}><Icon n="file" s={15} />View report</button>}
+        {s.admin && <button onClick={() => s.go('stats', 'monthly')}><Icon n="file" s={15} />Report</button>}
       </div>
     </div>
     {s.orgs.length > 1 || s.user.role === 'host' ? <OrgGrid s={s} balance={balance} /> : null}
