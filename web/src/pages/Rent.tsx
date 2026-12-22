@@ -408,7 +408,7 @@ function PaymentSheet({ s: initial, t, p, period }: { s: Scope; t: Tenant; p?: P
   const s = useLatestScope(initial);
   const due = duePeriods(t, s.payments ?? [], currentPeriod());
   const [month, setMonth] = useState(p?.period ?? period ?? due[0] ?? currentPeriod());
-  const [amount, setAmount] = useState(String(p?.amount ?? t.monthlyRent));
+  const [amount, setAmount] = useState(String(Math.round(p?.amount ?? t.monthlyRent)));
   const [mode, setMode] = useState(p?.mode || 'Cash');
   const [date, setDate] = useState(isoDate(p?.date ?? new Date()));
   const [note, setNote] = useState(p?.note ?? '');
@@ -498,7 +498,7 @@ function UndoPaymentSheet({ s, t, p }: { s: Scope; t: Tenant; p: Payment }) {
 function TenantForm({ s, t }: { s: Scope; t?: Tenant }) {
   const ui = useUI();
   const [name, setName] = useState(t?.name ?? '');
-  const [rent, setRent] = useState(t ? String(t.monthlyRent) : '');
+  const [rent, setRent] = useState(t ? String(Math.round(t.monthlyRent)) : '');
   const [start, setStart] = useState(isoDate(t?.startDate ?? new Date()));
   const [phone, setPhone] = useState(t?.phone ?? '');
   const [busy, setBusy] = useState(false);
@@ -522,7 +522,7 @@ function TenantForm({ s, t }: { s: Scope; t?: Tenant }) {
     <SheetBar title={t ? 'Edit devotee' : 'New devotee'} sub={s.org.name} onClose={ui.close} />
     <div className="sh-body">
       <Field label="Name"><input value={name} onChange={e => setName(e.target.value)} autoFocus maxLength={80} /></Field>
-      <Field label="Monthly rent (₹)"><input inputMode="decimal" value={rent} onChange={e => setRent(e.target.value.replace(/[^\d.]/g, ''))} /></Field>
+      <Field label="Monthly rent (₹)"><input inputMode="numeric" value={rent} onChange={e => setRent(e.target.value.replace(/\D/g, '').slice(0, 9))} /></Field>
       <Field label="Rent starts from"><input type="date" value={start} onChange={e => setStart(e.target.value)} /></Field>
       <Field label="WhatsApp number (optional)"><input inputMode="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d+ ]/g, ''))} placeholder="98765 43210" /></Field>
       {t && periodOf(new Date(start)) !== t.startPeriod && <div className="note">Changing the start month changes which months count as due.</div>}

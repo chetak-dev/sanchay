@@ -172,9 +172,10 @@ export const fyLabel = (fy: number) => `FY ${fy}–${String(fy + 1).slice(2)}`;
 export const fyMonths = (fy: number) => Array.from({ length: 12 }, (_, i) => shift(`${fy}-04`, i));
 
 /* ---------- Formatting ---------- */
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// Whole rupees everywhere: amounts are shown rounded, never with paise.
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 export const money = (v: number) => inr.format(Math.abs(v)).replace('₹', '₹ ');
-export const smoney = (v: number) => (v < -0.004 ? '\u2212' : '') + money(v);
+export const smoney = (v: number) => (Math.round(v) < 0 ? '\u2212' : '') + money(v);
 export const dayLabel = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MON[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
 export const dayKey = (d: Date) => `${periodOf(d)}-${String(d.getDate()).padStart(2, '0')}`;
 export const timeLabel = (d: Date) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });

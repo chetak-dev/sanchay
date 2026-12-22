@@ -318,7 +318,7 @@ function OrgSettingsSheet({ org, user, orgs }: { org: Org; user: AppUser; orgs: 
       {APPROVALS_ON && <>
       <div className="lbl">Approval for large entries</div>
       <div className="fld big"><label>Members' entries above</label><span className="rs">₹</span>
-        <input inputMode="decimal" placeholder="0 = no approval" value={limit} onChange={e => setLimit(e.target.value.replace(/[^\d.]/g, ''))} /></div>
+        <input inputMode="numeric" placeholder="0 = no approval" value={limit} onChange={e => setLimit(e.target.value.replace(/\D/g, ''))} /></div>
       <div className="faint small mb16">Entries above this amount by members wait in the Cashbook under “Awaiting approval” and don't count until a manager approves. Managers' own entries never wait.</div>
       </>}
       {host && <>

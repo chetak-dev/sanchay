@@ -303,8 +303,8 @@ export default function Records({ s }: { s: Scope }) {
       </div>
       {showAdv && <div className="card advf">
         <div className="advgrid">
-          <div className="fld nomb"><label>Amount from (₹)</label><input inputMode="decimal" value={adv.min} placeholder="0" onChange={e => setAdv(a => ({ ...a, min: e.target.value.replace(/[^\d.]/g, '') }))} /></div>
-          <div className="fld nomb"><label>Amount up to (₹)</label><input inputMode="decimal" value={adv.max} placeholder="any" onChange={e => setAdv(a => ({ ...a, max: e.target.value.replace(/[^\d.]/g, '') }))} /></div>
+          <div className="fld nomb"><label>Amount from (₹)</label><input inputMode="numeric" value={adv.min} placeholder="0" onChange={e => setAdv(a => ({ ...a, min: e.target.value.replace(/\D/g, '') }))} /></div>
+          <div className="fld nomb"><label>Amount up to (₹)</label><input inputMode="numeric" value={adv.max} placeholder="any" onChange={e => setAdv(a => ({ ...a, max: e.target.value.replace(/\D/g, '') }))} /></div>
           <div className="fld nomb"><label>Date from</label><input type="date" value={adv.from} max={adv.to || undefined} onChange={e => setAdv(a => ({ ...a, from: e.target.value }))} /></div>
           <div className="fld nomb"><label>Date to</label><input type="date" value={adv.to} min={adv.from || undefined} onChange={e => setAdv(a => ({ ...a, to: e.target.value }))} /></div>
           <div className="fld nomb span2"><label>Entered by</label><select value={adv.by} onChange={e => setAdv(a => ({ ...a, by: e.target.value }))}>
@@ -416,7 +416,7 @@ function DeleteEntrySheet({ s, tx }: { s: Scope; tx: Tx }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const reason = why === 'Other' ? other.trim() : why;
-  const amountText = String(tx.amount);
+  const amountText = String(Math.round(tx.amount));
   const amountOk = typed.replace(/[,\s₹]/g, '') === amountText;
   const label = tx.note || (tx.type === 'credit' ? 'Cash in' : 'Cash out');
   const go = async () => {
@@ -436,7 +436,7 @@ function DeleteEntrySheet({ s, tx }: { s: Scope; tx: Tx }) {
       <div className="sugg">{[...DELETE_REASONS, 'Other'].map(r => <button key={r} className={why === r ? 'on' : ''} onClick={() => setWhy(r)}>{why === r && '✓ '}{r}</button>)}</div>
       {why === 'Other' && <Field label="Reason"><input value={other} maxLength={120} autoFocus onChange={e => setOther(e.target.value)} placeholder="e.g. Added by mistake" /></Field>}
       <div className="lbl mt12">2 · Type the amount <b>{amountText}</b> to confirm <span className="red">*</span></div>
-      <div className="fld big"><span className="rs">₹</span><input inputMode="decimal" value={typed} placeholder="Type the amount" onChange={e => setTyped(e.target.value)} /></div>
+      <div className="fld big"><span className="rs">₹</span><input inputMode="numeric" value={typed} placeholder="Type the amount" onChange={e => setTyped(e.target.value)} /></div>
       <div className="note"><Icon n="trash" s={16} /><span>The entry leaves the cashbook and the balance changes. It is kept in <b>Archived</b> in the Cashbook, where a manager can restore it, and the reason is saved in its history.</span></div>
     </div>
     <div className="sh-acts">
@@ -498,7 +498,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
   const ui = useUI();
   const s = useLatestScope(initial);
   const [type, setType] = useState<TxType>(tx?.type ?? initialType);
-  const [amount, setAmount] = useState(tx ? String(tx.amount) : '');
+  const [amount, setAmount] = useState(tx ? String(Math.round(tx.amount)) : '');
   const [note, setNote] = useState(tx?.note ?? '');
   const [date, setDate] = useState(isoDate(tx?.date ?? new Date()));
   const [cat, setCat] = useState<string | null>(tx?.categoryId ?? null);
@@ -526,8 +526,8 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
   useEffect(() => { ui.guard(dirty ? (tx ? 'Discard your changes?' : 'Discard this entry?') : null); }, [dirty]);
   useEffect(() => () => ui.guard(null), []);
 
-  // Digits with at most one dot and two decimals.
-  const onAmount = (v: string) => setAmount((v.replace(/[^\d.]/g, '').match(/^\d{0,9}(\.\d{0,2})?/) ?? [''])[0]);
+  // Whole rupees only.
+  const onAmount = (v: string) => setAmount(v.replace(/\D/g, '').slice(0, 9));
 
   const resolveDate = () => {
     if (tx && date === isoDate(tx.date)) return tx.date;
@@ -596,7 +596,7 @@ function RecordEditor({ s: initial, tx, initialType }: { s: Scope; tx?: Tx; init
         <button className="btn o" disabled={!(newCat ?? '').trim()} onClick={() => void addNewCat()}>Add</button></div>}
       {!s.manages && !hasCats && <div className="note warn mb10"><Icon n="tag" s={16} /><span>{s.org.name} has no categories yet. Ask an admin to add one — every entry needs a category.</span></div>}
       <div className="fld big"><label>Amount</label><span className="rs">₹</span>
-        <input ref={amountRef} inputMode="decimal" placeholder="0" value={amount} enterKeyHint="done"
+        <input ref={amountRef} inputMode="numeric" placeholder="0" value={amount} enterKeyHint="done"
           onChange={e => onAmount(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void save(false); }} /></div>
       {APPROVALS_ON && !s.manages && s.org.approvalLimit > 0 && parseFloat(amount) > s.org.approvalLimit && <div className="note warn mb16"><Icon n="history" s={16} />
         <span>Above {money(s.org.approvalLimit)} — a manager must approve this entry before it counts.</span></div>}

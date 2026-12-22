@@ -380,7 +380,7 @@ function BillSheet({ s: initial, period, kind }: { s: Scope; period: string; kin
   const ui = useUI();
   const s = useLatestScope(initial);
   const existing = (s.txs ?? []).filter(t => t.monthlyKind === kind && periodOf(t.date) === period);
-  const [amount, setAmount] = useState(existing.length ? String(existing[0].amount) : '');
+  const [amount, setAmount] = useState(existing.length ? String(Math.round(existing[0].amount)) : '');
   const label = kind === 'house_rent' ? 'House rent' : 'Electricity bill';
   return (<>
     <SheetBar title={`${label} · ${periodShort(period)}`} sub={s.org.name} onClose={ui.close} />
@@ -397,7 +397,7 @@ function BillSheet({ s: initial, period, kind }: { s: Scope; period: string; kin
 
 function TotalSheet({ s, period, expected, current, has }: { s: Scope; period: string; expected: number; current: number; has: boolean }) {
   const ui = useUI();
-  const [amount, setAmount] = useState(String(current));
+  const [amount, setAmount] = useState(String(Math.round(current)));
   return (<>
     <SheetBar title={`Total collected · ${periodShort(period)}`} sub={s.org.name} onClose={ui.close} />
     <div className="sh-body">

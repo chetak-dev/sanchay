@@ -322,12 +322,11 @@ function summaryText_(label, parts) {
     '\n\nhttps://sanchay.web.app\nAll glories to Srila Prabhupada!';
 }
 
-/** ₹ with Indian digit grouping (1,23,45,678). */
+/** Whole rupees with Indian digit grouping (1,23,45,678). */
 function inr_(v) {
-  const neg = v < 0, n = Math.abs(Math.round(v * 100) / 100);
-  const [i, f] = n.toFixed(2).split('.');
+  const r = Math.round(v), i = String(Math.abs(r));
   const head = i.length > 3 ? i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + i.slice(-3) : i;
-  return (neg ? '\u2212' : '') + '\u20b9 ' + head + (f === '00' ? '' : '.' + f);
+  return (r < 0 ? '\u2212' : '') + '\u20b9 ' + head;
 }
 const periodOf_ = d => Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM');
 function shiftPeriod_(p, n) { const y = +p.slice(0, 4), m = +p.slice(5) - 1 + n; const d = new Date(y, m, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }

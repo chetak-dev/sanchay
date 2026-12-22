@@ -119,8 +119,8 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 export function AmountField({ value, onChange, autoFocus, disabled }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; disabled?: boolean }) {
   return (
     <div className="fld big"><label>Amount</label><span className="rs">₹</span>
-      <input inputMode="decimal" placeholder="0" value={value} autoFocus={autoFocus} disabled={disabled}
-        onChange={e => onChange(e.target.value.replace(/[^\d.]/g, ''))} />
+      <input inputMode="numeric" placeholder="0" value={value} autoFocus={autoFocus} disabled={disabled}
+        onChange={e => onChange(e.target.value.replace(/\D/g, '').slice(0, 9))} />
     </div>
   );
 }
@@ -327,7 +327,7 @@ export const whatsapp = (phone: string, text: string) => {
 
 export function downloadCsv(filename: string, rows: (string | number)[][]) {
   const esc = (v: string | number) => {
-    let s = String(v);
+    let s = String(typeof v === 'number' ? Math.round(v) : v);
     // Spreadsheet formula injection guard.
     if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

@@ -15,16 +15,15 @@ const three = (n: number) => [n >= 100 ? `${ONES[Math.floor(n / 100)]} Hundred` 
 
 /** Indian numbering: 2,50,000 -> "Rupees Two Lakh Fifty Thousand only". */
 export function inWords(amount: number) {
-  let n = Math.floor(amount);
-  const paise = Math.round((amount - n) * 100);
-  if (n === 0 && !paise) return 'Rupees Zero only';
+  let n = Math.round(amount);
+  if (n === 0) return 'Rupees Zero only';
   const parts: string[] = [];
   for (const [size, label] of [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']] as const) {
     const q = Math.floor(n / size);
     if (q) { parts.push(`${q >= 100 ? three(q) : two(q)} ${label}`); n %= size; }
   }
   if (n) parts.push(three(n));
-  return `Rupees ${parts.join(' ') || 'Zero'}${paise ? ` and ${two(paise)} Paise` : ''} only`;
+  return `Rupees ${parts.join(' ')} only`;
 }
 
 const W = 1080, H = 1532; // A5 portrait at ~185 dpi

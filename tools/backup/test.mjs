@@ -283,7 +283,8 @@ t('monthly summary does nothing when switched off or without settings', () => {
 
 t('rupees use Indian grouping', () => {
   const { api } = sandbox({ fetchImpl: fakeFirestore({}).handle });
-  assert.equal(api.inr_(12345678.5), '₹ 1,23,45,678.50');
+  assert.equal(api.inr_(12345678.5), '₹ 1,23,45,679');
+  assert.equal(api.inr_(55345.4), '₹ 55,345');
   assert.equal(api.inr_(-950), '\u2212₹ 950');
 });
 

@@ -139,7 +139,7 @@ export const useHistory = (orgId: string, refId: string) => useLive<HistoryItem[
 export const useActivity = (orgId: string, since: Date | null) => useLive<HistoryItem[]>(`act/${orgId}/${since?.getTime() ?? 'all'}`, (set, fail) =>
   onSnapshot(query(sub(orgId, 'history'), ...(since ? [where('at', '>=', Timestamp.fromDate(since))] : []), orderBy('at', 'desc'), limit(2000)),
     s => set(s.docs.map(parseHist)), fail));
-const rs = (v: number) => '₹ ' + v.toLocaleString('en-IN');
+const rs = (v: number) => '₹ ' + Math.round(v).toLocaleString('en-IN');
 const ds = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 function txChanges(old: Tx, t: TxInput, catName: (id: string | null) => string): Change[] {
   const out: Change[] = [];
