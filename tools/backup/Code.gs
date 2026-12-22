@@ -12,8 +12,7 @@ const API = 'https://firestore.googleapis.com/v1/';
 const DOCS = 'projects/' + PROJECT_ID + '/databases/(default)/documents';
 const FOLDER_NAME = 'Sanchay Backups';
 const FILE_PREFIX = 'Sanchay backup ';
-const KEEP_DAILY = 30;     // newest daily files kept
-const KEEP_MONTHLY = 12;   // plus the first backup of each of the last 12 months
+const KEEP_DAYS = 7;       // backups (.json.gz + .xlsx) of the newest 7 days are kept; older ones are deleted
 const BACKUP_HOUR = 2;     // 2 AM India time
 // Sanchay keeps sub-collections only under top-level documents (organizations/{id}/..., meta/backup/...).
 // Checking every record for sub-collections would make the run far slower than Apps Script allows.
@@ -119,7 +118,7 @@ function collectionIds_(parent) {
   return ids;
 }
 
-/** Keeps the newest KEEP_DAILY files plus the first file of each of the last KEEP_MONTHLY months; trashes the rest. */
+/** Keeps the backups of the newest KEEP_DAYS days and permanently deletes older ones, so Drive space stays small. */
 function pruneOld_() {
   const files = [];
   const it = folder_().getFiles();
@@ -128,13 +127,16 @@ function pruneOld_() {
     const m = /^Sanchay backup (\d{4}-\d{2}-\d{2})\.(json\.gz|xlsx)$/.exec(f.getName());
     if (m) files.push({ f: f, day: m[1] });
   }
-  files.sort((a, b) => (a.day < b.day ? 1 : -1));
   const keep = {};
-  files.slice(0, KEEP_DAILY).forEach(x => { keep[x.day] = true; });
-  const firstOfMonth = {};
-  files.forEach(x => { firstOfMonth[x.day.slice(0, 7)] = x.day; });   // ends with the earliest day per month
-  Object.keys(firstOfMonth).sort().reverse().slice(0, KEEP_MONTHLY).forEach(mo => { keep[firstOfMonth[mo]] = true; });
-  files.forEach(x => { if (!keep[x.day]) x.f.setTrashed(true); });
+  files.map(x => x.day).filter((d, i, all) => all.indexOf(d) === i).sort().reverse().slice(0, KEEP_DAYS).forEach(d => { keep[d] = true; });
+  files.forEach(x => { if (!keep[x.day]) deleteForever_(x.f); });
+}
+
+/** Trash still counts against Drive space, so old backups are removed for good (falls back to the trash). */
+function deleteForever_(f) {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.getId(), {
+    method: 'delete', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (res.getResponseCode() >= 300) f.setTrashed(true);
 }
 
 /** Status shown to the Site Admin in the app (Account → Backup). */

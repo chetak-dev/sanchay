@@ -81,6 +81,10 @@ function sandbox({ fetchImpl, user = 'chetakkumarpradhan@gmail.com', overrides =
     Logger: { log: (...a) => { ctx.__log.push(a.join(' ')); } }, __log: [],
     UrlFetchApp: { fetch: (url, o) => {
       if (url.includes('/export?format=xlsx')) return { getResponseCode: () => 200, getBlob: () => ({ setName: n => blob(Buffer.from('PK-fake-xlsx'), n) }) };
+      if (url.startsWith('https://www.googleapis.com/drive/v3/files/') && o.method === 'delete') {
+        drive.delete(url.slice('https://www.googleapis.com/drive/v3/files/id-'.length));
+        return { getResponseCode: () => 204, getContentText: () => '' };
+      }
       const [code, text] = fetchImpl(o.method, url, o.payload ? JSON.parse(o.payload) : undefined); return { getResponseCode: () => code, getContentText: () => text }; } },
     SpreadsheetApp: { create: () => spreadsheet, openById: () => spreadsheet, flush() {} },
     ScriptApp: { getOAuthToken: () => 'tok', getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const t = { timeBased: () => t, everyDays: () => t, onMonthDay: () => t, atHour: () => t, inTimezone: () => t, create: () => t }; return t; } },
@@ -163,17 +167,19 @@ t('failure emails the Site Admin and records the error', () => {
   assert.match(mails[0], /BACKUP FAILED/);
 });
 
-t('prune keeps 30 newest + first of each of last 12 months', () => {
+t('prune keeps only the newest 7 days and deletes older ones for good', () => {
   const fs1 = fakeFirestore(seed());
   const { api, drive } = sandbox({ fetchImpl: fs1.handle });
   const start = new Date(2025, 0, 1);
   for (let i = 0; i < 500; i++) { const d = new Date(start); d.setDate(d.getDate() + i); drive.set(`Sanchay backup ${d.toISOString().slice(0, 10)}.json.gz`, { bytes: [], trashed: false }); }
   drive.set('Sanchay backup BEFORE-RESTORE 2025-01-01 0101.json.gz', { bytes: [], trashed: false });
   api.pruneOld_();
-  const kept = [...drive.entries()].filter(([, v]) => !v.trashed).map(([k]) => k);
-  const daily = kept.filter(k => /\d{4}-\d{2}-\d{2}\.json/.test(k) && !k.includes('BEFORE'));
-  assert.ok(daily.length >= 30 && daily.length <= 42, 'kept ' + daily.length);
-  assert.ok(kept.includes('Sanchay backup BEFORE-RESTORE 2025-01-01 0101.json.gz'), 'safety backups are never pruned');
+  const daily = [...drive.keys()].filter(k => /\d{4}-\d{2}-\d{2}\.json/.test(k)).sort();
+  assert.equal(daily.length, 7, 'kept ' + daily.length);
+  const newest = new Date(start); newest.setDate(newest.getDate() + 499);
+  assert.equal(daily.at(-1), `Sanchay backup ${newest.toISOString().slice(0, 10)}.json.gz`);
+  assert.equal([...drive.values()].filter(v => v.trashed).length, 0, 'deleted, not left in the trash');
+  assert.ok(drive.has('Sanchay backup BEFORE-RESTORE 2025-01-01 0101.json.gz'), 'safety backups are never pruned');
 });
 
 const restoreCase = (overrides, user) => {
@@ -314,13 +320,14 @@ t('readable tables: running balance skips pending and monthly bills; dues per de
   tables.forEach(x => x.rows.forEach(row => assert.equal(row.length, x.header.length, x.name + ' row width')));
 });
 
-t('prune treats .xlsx copies like the JSON files', () => {
+t('prune keeps both the .xlsx and the JSON file of each of the 7 days', () => {
   const fs1 = fakeFirestore(seed());
   const { api, drive } = sandbox({ fetchImpl: fs1.handle });
   for (let i = 0; i < 80; i++) { const d = new Date(2025, 0, 1 + i).toISOString().slice(0, 10); drive.set(`Sanchay backup ${d}.xlsx`, { bytes: [], trashed: false }); drive.set(`Sanchay backup ${d}.json.gz`, { bytes: [], trashed: false }); }
   api.pruneOld_();
-  const kept = [...drive.entries()].filter(([, v]) => !v.trashed).map(([k]) => k);
-  assert.equal(kept.filter(k => k.endsWith('.xlsx')).length, kept.filter(k => k.endsWith('.json.gz')).length);
+  const kept = [...drive.keys()];
+  assert.equal(kept.filter(k => k.endsWith('.xlsx')).length, 7);
+  assert.equal(kept.filter(k => k.endsWith('.json.gz')).length, 7);
 });
 
 console.log(`\n${ok} tests passed`);
