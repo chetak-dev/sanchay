@@ -64,7 +64,7 @@ export default function Home({ s }: { s: Scope }) {
       <div className="card">
         <div className="card-h"><h2>Recent entries</h2></div>
         {ledger.length ? ledger.slice(0, 5).map(t => <RecordRow key={t.id} t={t} org={s.org.name} cat={catNameOf(s, t.categoryId)} onClick={() => openRecord(ui, s, t)} />)
-          : <div className="card-b muted">No entries yet. Tap <b>+ New</b> to add the first one.</div>}
+          : <div className="card-b muted">No entries yet. Add the first one from the <b>Cashbook</b>.</div>}
         {ledger.length > 0 && <button className="more" onClick={() => s.go('records')}>Open cashbook</button>}
       </div>
       <InstallCard />

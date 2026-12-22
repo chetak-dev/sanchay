@@ -27,6 +27,15 @@ export const catNameOf = (s: Scope, id: string | null) => (id && s.cats.find(c =
 
 export const openVerify = (ui: UIApi, s: Scope, period?: string) => ui.open(<VerifySheet s={s} period={period} />);
 
+/** Cash out or cash in? Opened by the Cashbook's floating New entry button. */
+const openAddEntry = (ui: UIApi, s: Scope) => ui.open(<>
+  <div className="sh"><span className="grow">New entry</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
+  <div className="qa">
+    <button onClick={() => openRecord(ui, s, undefined, 'debit')}><span className="q" style={{ background: 'var(--out)' }}><Icon n="cout" s={28} /></span>Cash out<small>Money paid / spent</small></button>
+    <button onClick={() => openRecord(ui, s, undefined, 'credit')}><span className="q" style={{ background: 'var(--in)' }}><Icon n="cin" s={28} /></span>Cash in<small>Money received</small></button>
+  </div>
+</>);
+
 /** Entry as plain text, shared through the phone's share menu (or WhatsApp when there is none). */
 function shareEntry(s: Scope, t: Tx, bal?: number) {
   const cat = catNameOf(s, t.categoryId);
@@ -344,7 +353,7 @@ export default function Records({ s }: { s: Scope }) {
       <div className="lhead ledger"><span>Entries{multi && !searching && groups.length > 1 && <button className="link-btn" onClick={toggleAll}>{anyOpen ? 'Collapse all' : 'Expand all'}</button>}</span>
         <span className="r">Cash out</span><span className="r">Cash in</span><span className="r bh">Balance</span></div>
       {!view.shown.length ? <div className="card"><Empty icon="book" title={searching || filter !== 'all' ? 'Nothing matches' : `No entries in ${spanLabel}`}
-        text={searching || filter !== 'all' ? 'Try another word or clear the filters.' : canAdd && !locked ? 'Tap + New at the bottom to add one.' : undefined} /></div>
+        text={searching || filter !== 'all' ? 'Try another word or clear the filters.' : canAdd && !locked ? 'Tap New entry at the bottom right to add one.' : undefined} /></div>
         : !multi ? days(take(view.shown))
         : groups.map((g, i) => {
           const o = isOpen(g.p, i);
@@ -361,6 +370,7 @@ export default function Records({ s }: { s: Scope }) {
       {hidden > 0 && <button className="btn o morerows" onClick={() => setLimit(l => l + ROW_LIMIT)}>Show more entries · {hidden} left</button>}
       </div>
     </div>
+    {canAdd && <><div className="fabspace" /><button className="fab" onClick={() => openAddEntry(ui, s)} aria-label="New entry"><Icon n="plus" s={22} /><span>New entry</span></button></>}
   </>);
 }
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { syncOrgTotals, touchPresence, useBackupStatus, useCategories, useLocks, useOrgRemovals, useOverrides, usePayments, useRequests, useTenants, useTxs, useVisibleOrgs, type BackupStatus, type OrgRemoval, type OrgRequest } from './data';
 import {
   canViewReports, currentPeriod, duePeriods, initials, ledgerOnly, managesOrg, MON, needsVerify, permsIn, shift, smoney, sumType,
@@ -8,7 +8,7 @@ import { Empty, Icon, Logo, MadeWith, Skeleton, Splash, ThemePicker, useOnline, 
 import { AppLockSheet, appLockOn } from './lock';
 import { PullToRefresh, SyncTag } from './sync';
 import Home from './pages/Home';
-import Records, { openRecord } from './pages/Records';
+import Records from './pages/Records';
 
 // Loaded on first use (and prefetched when idle) so the first screen appears sooner.
 const loadRent = () => import('./pages/Rent');
@@ -43,8 +43,8 @@ export interface Scope {
   removals: OrgRemoval[];
 }
 
-// Always an even number of tabs, so the New button (when shown) sits exactly in the middle.
-// Account lives in the avatar menu (top right) for everyone.
+// Adding entries lives on the Cashbook (and collecting rent on Rent) as a floating button, so the bar is only tabs.
+// "More" (organization and admin items) is always last; personal items are in the avatar menu (top right).
 const NAV: { id: Tab; label: string; icon: string; admin?: boolean }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'records', label: 'Cashbook', icon: 'book' },
@@ -124,8 +124,6 @@ export default function App({ user }: { user: AppUser }) {
   }, [canSync, org?.id, org?.balance, txs.data]);
 
   const nav = NAV.filter(n => (!n.admin || admin) && (n.id !== 'rent' || org?.rentOn !== false));
-  // Without Rent the bar would have three tabs; "More" takes Rent's place so New stays in the middle.
-  const showMore = admin && org?.rentOn === false;
   const allowed: Tab[] = [...nav.map(n => n.id), 'account', ...(user.role === 'host' ? ['members', 'activity'] as Tab[] : [])];
   const active: Tab = allowed.includes(tab) ? tab : 'home';
   const go = (t: Tab, r?: string) => { if (r) setReport(r); ui.close(); location.hash = t; scrollTo(0, 0); };
@@ -144,64 +142,49 @@ export default function App({ user }: { user: AppUser }) {
 
   const openOrgs = () => ui.open(<OrgPicker user={user} orgs={orgs} current={org?.id ?? null} admin={admin} pick={pickOrg} />);
 
-  const row = (icon: string, title: string, onClick: () => void, sub?: string, tone = '') => (
-    <button key={title} className="rec" onClick={onClick}><span className={`ico soft ${tone}`}><Icon n={icon} s={20} /></span>
-      <span className="grow"><span className="t">{title}</span>{sub && <span className="s">{sub}</span>}</span>{!tone && <Icon n="right" s={18} />}</button>);
-  // Shared by the avatar menu and the More tab.
-  const menuRows = <>
-    {row('building', 'Organizations', () => ui.open(<OrgsSheet user={user} orgs={orgs} />))}
-    {user.role === 'host' && row('history', 'Activity log', () => go('activity'))}
-    {row('person', user.role === 'host' ? 'Account & members' : 'Account', () => go('account'), user.role === 'host' ? 'Your account, members and access, backups' : undefined)}
-    <div className="rec static"><span className="ico soft"><Icon n="sun" s={20} /></span><span className="grow t">Appearance</span></div>
-    <ThemePicker />
-    {row('lock', 'App lock', () => ui.open(<AppLockSheet user={user} />), appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint')}
-    {row('logout', 'Sign out', () => void loadMore().then(m => m.confirmSignOut(ui)), undefined, 'red')}
-    <MadeWith />
-    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
-  </>;
+  // Menu row with its own icon colour (soft tinted tile, iOS-settings style).
+  const row = (icon: string, title: string, color: string, onClick: () => void, sub?: string, danger = false) => (
+    <button key={title} className={`rec mrow ${danger ? 'danger' : ''}`} onClick={onClick}>
+      <span className="ico mi" style={{ '--mc': color } as CSSProperties}><Icon n={icon} s={19} /></span>
+      <span className="grow"><span className="t">{title}</span>{sub && <span className="s">{sub}</span>}</span>{!danger && <Icon n="right" s={18} />}</button>);
+  // Avatar menu: only what is about you.
   const openMe = () => ui.open(<>
     <div className="sh"><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
       <span className="grow">{user.displayName || user.email}<span className="sub">{roleName(user)}</span></span>
       <button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-    {menuRows}
+    {row('person', 'My account', '#2563EB', () => go('account'), user.email)}
+    <div className="rec static mrow"><span className="ico mi" style={{ '--mc': '#F59E0B' } as CSSProperties}><Icon n="sun" s={19} /></span><span className="grow t">Appearance</span></div>
+    <ThemePicker />
+    {row('lock', 'App lock', '#0D9488', () => ui.open(<AppLockSheet user={user} />), appLockOn(user.uid) ? 'On · PIN needed to open Sanchay' : 'Off · lock with a PIN or fingerprint')}
+    {row('logout', 'Sign out', '#E5484D', () => void loadMore().then(m => m.confirmSignOut(ui)), undefined, true)}
+    <MadeWith />
+    <div className="verline">Sanchay version {String(import.meta.env.VITE_APP_VERSION ?? 'dev')}{import.meta.env.VITE_APP_BUILT ? ` · updated ${String(import.meta.env.VITE_APP_BUILT)}` : ''}</div>
   </>);
+  // More tab: the organization and running Sanchay.
   const openMoreMenu = () => {
     const back = () => openMoreMenu();
     ui.open(<>
       <div className="sh"><span className="grow">More</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
       {scope?.manages && <>
-        <div className="lbl menuhead">{scope.org.name}</div>
-        {row('tag', 'Categories', () => ui.open(<CategoriesSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Expense categories for entries')}
-        {row('gear', 'Organization settings', () => ui.open(<OrgSettingsSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Rent collection and other options')}
-        <div className="lbl menuhead">You</div>
+        <div className="lbl menuhead first">{scope.org.name}</div>
+        {row('tag', 'Categories', '#8B5CF6', () => ui.open(<CategoriesSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Expense categories for entries')}
+        {row('gear', 'Organization settings', '#64748B', () => ui.open(<OrgSettingsSheet org={scope.org} user={user} orgs={orgs} onBack={back} />), 'Rent collection and other options')}
+        <div className="lbl menuhead">Sanchay</div>
       </>}
-      {menuRows}
-    </>);
-  };
-
-  const openNew = () => {
-    if (!scope) return;
-    const canCash = scope.perms.create && !!scope.txs;
-    ui.open(<>
-      <div className="sh"><span className="grow">What do you want to add?</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-      <div className="qa">
-        {canCash && <button onClick={() => openRecord(ui, scope, undefined, 'debit')}><span className="q" style={{ background: 'var(--out)' }}><Icon n="cout" s={28} /></span>Cash out<small>Money paid / spent</small></button>}
-        {canCash && <button onClick={() => openRecord(ui, scope, undefined, 'credit')}><span className="q" style={{ background: 'var(--in)' }}><Icon n="cin" s={28} /></span>Cash in<small>Money received</small></button>}
-        {scope.manages && scope.tenants && scope.org.rentOn && <button onClick={() => void loadRent().then(m => m.openRentPicker(ui, scope))}><span className="q" style={{ background: 'var(--warn)' }}><Icon n="key" s={24} /></span>Rent received<small>From a devotee</small></button>}
-      </div>
-      {!canCash && !scope.manages && <div className="sh-body muted">You can view {scope.org.name}, but adding is not allowed for your account.</div>}
+      {row('building', 'Organizations', '#0EA5E9', () => ui.open(<OrgsSheet user={user} orgs={orgs} />), orgs.length > 1 ? `${orgs.length} organizations` : undefined)}
+      {user.role === 'host' && row('users', 'Members & access', '#10B981', () => go('members'), 'Who can see and change what')}
+      {user.role === 'host' && row('history', 'Activity log', '#F97316', () => go('activity'), 'Everything changed, by whom')}
+      {user.role === 'host' && row('folder', 'Backups', '#6366F1', () => go('account'), 'Daily Google Drive backup')}
     </>);
   };
 
   const dues = scope ? dueThisMonth(scope) : 0;
-  const canNew = !!scope && (scope.perms.create || scope.manages);
-  const half = (nav.length + (showMore ? 1 : 0)) / 2;
   const tabBtn = (n: typeof NAV[number]) => (
     <button key={n.id} className={active === n.id ? 'on' : ''} onClick={() => go(n.id)}>
       <span className="nico"><Icon n={n.icon} />{n.id === 'rent' && dues > 0 && <span className="cnt">{dues}</span>}</span>{n.label}
     </button>);
-  const moreBtn = <button key="more" className="moretab" onClick={openMoreMenu} aria-haspopup="dialog"><span className="nico"><Icon n="grid" /></span>More</button>;
-  const tabs = showMore ? [...nav.map(tabBtn), moreBtn] : nav.map(tabBtn);
+  const moreOn = active === 'members' || active === 'activity';
+  const moreBtn = <button key="more" className={moreOn ? 'on' : ''} onClick={openMoreMenu} aria-haspopup="dialog"><span className="nico"><Icon n="grid" /></span>More</button>;
 
   return (<>
     <header className="appbar">
@@ -228,9 +211,8 @@ export default function App({ user }: { user: AppUser }) {
     </Suspense><MadeWith className="foot" /></main>
     <nav className="bnav">
       <div className="brandrow"><Logo size={30} />Sanchay</div>
-      {tabs.slice(0, half)}
-      {canNew && <button className="plus" onClick={openNew} aria-label="Add new"><span className="c"><Icon n="plus" /></span><span className="l">New</span></button>}
-      {tabs.slice(half)}
+      {nav.map(tabBtn)}
+      {moreBtn}
       <MadeWith className="rail" />
     </nav>
   </>);

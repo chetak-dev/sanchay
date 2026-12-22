@@ -132,6 +132,7 @@ export default function Rent({ s }: { s: Scope }) {
     </div>}
     </>}
     </div>
+    {s.manages && rows.length > 0 && <><div className="fabspace" /><button className="fab rent" onClick={() => openRentPicker(ui, s)} aria-label="Collect rent"><Icon n="key" s={20} /><span>Collect rent</span></button></>}
   </>);
 }
 
@@ -212,7 +213,7 @@ function RentGrid({ s, tenants, payments }: { s: Scope; tenants: Tenant[]; payme
   </div>);
 }
 
-/** "Who paid?" picker used by the central New button. */
+/** "Who paid?" picker used by the Rent page's Collect rent button. */
 export function openRentPicker(ui: ReturnType<typeof useUI>, s: Scope) {
   const cur = currentPeriod();
   const due = (s.tenants ?? []).filter(t => t.active && !t.deleted).map(t => ({ t, d: duePeriods(t, s.payments ?? [], cur) })).filter(r => r.d.length);
