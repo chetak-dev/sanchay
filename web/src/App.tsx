@@ -218,25 +218,18 @@ export default function App({ user }: { user: AppUser }) {
   </>);
 }
 
-const ORG_COLORS = ['#1E88E5', '#8E24AA', '#FB8C00', '#00897B', '#D81B60', '#3949AB', '#6D4C41', '#43A047',
-  '#E53935', '#00ACC1', '#9E9D24', '#546E7A', '#FFB300'];
+// Ordered so that any first N colours are clearly different from each other.
+const ORG_COLORS = ['#6366F1', '#D97706', '#10B981', '#F43F5E', '#0EA5E9', '#65A30D', '#A855F7', '#64748B', '#EC4899', '#0D9488',
+  '#F97316', '#1D4ED8', '#A16207'];
 const idHash = (id: string) => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 let orgPalette = new Map<string, string>();
 let paletteKey = '';
-/** Gives every organization its own colour: each keeps its preferred slot unless taken, then the next free one. */
+/** Gives every organization its own colour, in a fixed order of organizations. */
 export function assignOrgColors(ids: string[]) {
   const sorted = [...ids].sort(), key = sorted.join('|');
   if (key === paletteKey) return;
   paletteKey = key;
-  const used = new Set<number>(), next = new Map<string, string>();
-  sorted.forEach(id => {
-    let i = idHash(id) % ORG_COLORS.length, tries = 0;
-    while (used.has(i) && tries < ORG_COLORS.length) { i = (i + 1) % ORG_COLORS.length; tries++; }
-    if (used.has(i)) { next.set(id, `hsl(${(idHash(id) * 137.508) % 360} 55% 42%)`); return; }
-    used.add(i);
-    next.set(id, ORG_COLORS[i]);
-  });
-  orgPalette = next;
+  orgPalette = new Map(sorted.map((id, i) => [id, ORG_COLORS[i] ?? `hsl(${(i * 137.508) % 360} 60% 45%)`]));
 }
 /** Stable per-organization colour. */
 export const orgColor = (id: string) => orgPalette.get(id) ?? ORG_COLORS[idHash(id) % ORG_COLORS.length];
