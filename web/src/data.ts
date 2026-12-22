@@ -189,15 +189,16 @@ export async function updateTx(orgId: string, id: string, t: TxInput, who: Who, 
   });
 }
 
-export async function deleteTx(orgId: string, id: string, who: Who) {
+export async function deleteTx(orgId: string, id: string, who: Who, reason = '') {
   const ref = doc(sub(orgId, 'transactions'), id);
   await runTransaction(db, async tr => {
     const snap = await tr.get(ref);
     const old = snap.exists() ? parseRaw(snap) : null;
     const [c, d] = old ? delta(old, -1) : [0, 0];
-    tr.update(ref, { deleted: true, deletedAt: serverTimestamp(), deletedBy: who.uid, deletedByName: who.name });
+    tr.update(ref, { deleted: true, deletedAt: serverTimestamp(), deletedBy: who.uid, deletedByName: who.name, ...(reason ? { deleteReason: reason } : {}) });
     if ((c || d) && who.manages !== false) tr.update(org(orgId), { balanceCredit: increment(c), balanceDebit: increment(d) });
-    tr.set(histRef(orgId), histDoc(who, 'entry', id, 'Deleted', old ? [{ field: 'Amount', from: rs(old.amount), to: '' }] : [], old?.note ?? ''));
+    tr.set(histRef(orgId), histDoc(who, 'entry', id, 'Deleted', [
+      ...(old ? [{ field: 'Amount', from: rs(old.amount), to: '' }] : []), ...(reason ? [{ field: 'Reason', from: '', to: reason }] : [])], old?.note ?? ''));
   });
 }
 

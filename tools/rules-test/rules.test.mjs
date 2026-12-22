@@ -33,6 +33,8 @@ await env.withSecurityRulesDisabled(async c => {
   await setDoc(doc(db, 'users/old'), { role: 'user', email: 'old@x.com', orgAccess: { A: { create: true, update: true, delete: true } }, accessUntil: Timestamp.fromDate(new Date(2020, 0, 1)) });
   await setDoc(doc(db, 'users/temp'), { role: 'user', email: 'temp@x.com', orgAccess: { A: { create: true, update: false, delete: false } }, accessUntil: Timestamp.fromDate(new Date(2099, 0, 1)) });
   await setDoc(doc(db, 'users/memb'), { role: 'user', email: 'memb@x.com', orgAccess: { B: { create: true, update: true, delete: false } } });
+  await setDoc(doc(db, 'users/deller'), { role: 'user', email: 'deller@x.com', orgAccess: { A: { create: true, update: false, delete: true } } });
+  await setDoc(doc(db, 'organizations/A/transactions/d1'), { type: 'debit', amount: 300, note: 'x', deleted: false, createdBy: 'deller', verified: false, date: Timestamp.fromDate(new Date(2026, 11, 15)) });
   await setDoc(doc(db, 'organizations/B'), { name: 'Guest', deleted: false, balanceCredit: 0, balanceDebit: 0, approvalLimit: 1000, twoPerson: true });
   await setDoc(doc(db, 'organizations/B/transactions/pend'), { type: 'debit', amount: 5000, note: 'x', deleted: false, pending: true, createdBy: 'memb' });
   await setDoc(doc(db, 'organizations/B/tenants/gone'), { name: 'Gone', active: false, deleted: false });
@@ -176,6 +178,12 @@ await t('member adds an unverified entry', assertSucceeds(setDoc(doc(as(MB2), 'o
 await t('manager verifies it', assertSucceeds(updateDoc(doc(as(ADM), 'organizations/B/transactions/v2'), { verified: true, verifiedBy: 'admine' })));
 await t('member edit cannot keep it verified', assertFails(updateDoc(doc(as(MB2), 'organizations/B/transactions/v2'), { amount: 120 })));
 await t('member edit sends it back to unverified', assertSucceeds(updateDoc(doc(as(MB2), 'organizations/B/transactions/v2'), { amount: 120, verified: false })));
+
+// Deleting entries
+const DEL = { uid: 'deller', email: 'deller@x.com' };
+const softDel = extra => updateDoc(doc(as(DEL), 'organizations/A/transactions/d1'), { deleted: true, deletedBy: 'deller', deletedByName: 'D', deleteReason: 'Entered twice', ...extra });
+await t('a deletion cannot also change the amount', assertFails(softDel({ amount: 1 })));
+await t('member with delete right deletes with a reason', assertSucceeds(softDel({})));
 
 // Categories
 await t('manager adds a category', assertSucceeds(setDoc(doc(as(ADM), 'organizations/B/categories/c1'), { name: 'Grocery', deleted: false })));

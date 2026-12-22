@@ -78,9 +78,11 @@ function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
   const [all, setAll] = useState(false);
   const host = s.user.role === 'host';
   const bal = (o: Scope['orgs'][number]) => (o.id === s.org.id && s.txs ? balance : o.balance);
-  const list = [...s.orgs].sort((a, b) => Number(b.id === s.org.id) - Number(a.id === s.org.id));
+  const list = s.orgs;
   const FOLD = 4;
-  const shown = all ? list : list.slice(0, FOLD);
+  // Fixed order so tiles never jump; when folded, the current organization takes the last visible slot if needed.
+  const curIdx = list.findIndex(o => o.id === s.org.id);
+  const shown = all ? list : curIdx < FOLD ? list.slice(0, FOLD) : [...list.slice(0, FOLD - 1), list[curIdx]];
   const total = s.orgs.reduce((a, o) => a + (bal(o) ?? 0), 0);
   // Shares are of the positive balances, so an overdrawn organization shows 0%.
   const pos = s.orgs.reduce((a, o) => a + Math.max(0, bal(o) ?? 0), 0);

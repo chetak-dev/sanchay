@@ -252,7 +252,9 @@ service cloud.firestore {
         }
         function isSoftDelete() {
           return request.resource.data.deleted == true
-            && resource.data.deleted == false;
+            && resource.data.deleted == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['deleted', 'deletedAt', 'deletedBy', 'deletedByName', 'deleteReason']);
         }
         function isPeriodLocked(p) {
           return p != null

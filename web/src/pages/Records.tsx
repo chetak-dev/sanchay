@@ -330,12 +330,44 @@ function suggestions(ledger: Tx[], type: TxType): string[] {
   return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n]) => n);
 }
 
-async function deleteEntry(ui: UIApi, s: Scope, tx: Tx) {
-  if (!await ui.confirm({ title: 'Delete this entry?', tone: 'r', action: 'Delete',
-    message: <>{tx.note || (tx.type === 'credit' ? 'Cash in' : 'Cash out')} · <b>{money(tx.amount)}</b> on {dayLabel(tx.date)}. You can undo right after.</> })) return false;
-  const ok = await ui.run(() => deleteTx(s.org.id, tx.id, whoOf(s)));
-  if (ok) { ui.guard(null); ui.close(); ui.toast('Entry deleted', () => { void ui.run(() => restoreTx(s.org.id, tx.id, whoOf(s)), 'Entry restored'); }); }
-  return ok;
+const DELETE_REASONS = ['Entered twice', 'Wrong amount', 'Wrong date', 'Wrong organization'];
+
+/** Deleting is deliberately slow: pick a reason and type the amount. It still goes to Deleted entries and can be restored. */
+function DeleteEntrySheet({ s, tx }: { s: Scope; tx: Tx }) {
+  const ui = useUI();
+  const [why, setWhy] = useState('');
+  const [other, setOther] = useState('');
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reason = why === 'Other' ? other.trim() : why;
+  const amountText = String(tx.amount);
+  const amountOk = typed.replace(/[,\s₹]/g, '') === amountText;
+  const label = tx.note || (tx.type === 'credit' ? 'Cash in' : 'Cash out');
+  const go = async () => {
+    setBusy(true);
+    const ok = await ui.run(() => deleteTx(s.org.id, tx.id, whoOf(s), reason));
+    setBusy(false);
+    if (!ok) return;
+    ui.guard(null); ui.close();
+    ui.toast('Entry deleted', () => { void ui.run(() => restoreTx(s.org.id, tx.id, whoOf(s)), 'Entry restored'); });
+  };
+  return (<>
+    <SheetBar title="Delete entry" sub={s.org.name} tone="o" onClose={() => ui.open(<EntryView s={s} tx={tx} />)} />
+    <div className="sh-body">
+      <div className="delsum"><b>{label}</b><span className={`num ${tx.type === 'credit' ? 'in' : 'out'}`}>{tx.type === 'credit' ? '+' : '\u2212'}{money(tx.amount)}</span>
+        <small>{dayLabel(tx.date)} · {timeLabel(tx.date)}{catNameOf(s, tx.categoryId) ? ` · ${catNameOf(s, tx.categoryId)}` : ''}</small></div>
+      <div className="lbl">1 · Why are you deleting it? <span className="red">*</span></div>
+      <div className="sugg">{[...DELETE_REASONS, 'Other'].map(r => <button key={r} className={why === r ? 'on' : ''} onClick={() => setWhy(r)}>{why === r && '✓ '}{r}</button>)}</div>
+      {why === 'Other' && <Field label="Reason"><input value={other} maxLength={120} autoFocus onChange={e => setOther(e.target.value)} placeholder="e.g. Added by mistake" /></Field>}
+      <div className="lbl mt12">2 · Type the amount <b>{amountText}</b> to confirm <span className="red">*</span></div>
+      <div className="fld big"><span className="rs">₹</span><input inputMode="decimal" value={typed} placeholder="Type the amount" onChange={e => setTyped(e.target.value)} /></div>
+      <div className="note"><Icon n="trash" s={16} /><span>The entry leaves the cashbook and the balance changes. It is kept in <b>Deleted entries</b>, where a manager can restore it, and the reason is saved in its history.</span></div>
+    </div>
+    <div className="sh-acts">
+      <button className="btn o" onClick={() => ui.open(<EntryView s={s} tx={tx} />)}>Keep entry</button>
+      <button className="btn r" disabled={busy || !reason || !amountOk} onClick={() => void go()}><Icon n="trash" s={16} />{busy ? 'Deleting…' : 'Delete'}</button>
+    </div>
+  </>);
 }
 
 /** Read-only entry details; people allowed to change entries get Edit / Delete. */
@@ -370,6 +402,7 @@ function EntryView({ s: initial, tx: t0, bal }: { s: Scope; tx: Tx; bal?: number
       {locked && <div className="note mt12 nomb"><Icon n="lock" s={16} /><span>{periodLabel(periodOf(tx.date))} is closed. Reopen it in Reports to change this entry.</span></div>}
       {!locked && !canEdit && !canDelete && <div className="faint small mt12">View only. Ask an admin if this needs to change.</div>}
       <HistoryList orgId={s.org.id} refId={tx.id} />
+      {canDelete && <button className="link-btn red mt16 delink" onClick={() => ui.open(<DeleteEntrySheet s={s} tx={tx} />)}><Icon n="trash" s={15} />Delete this entry…</button>}
     </div>
     {review && <div className="sh-acts">
       <button className="btn o danger" onClick={() => void decide(false)}>Reject</button>
@@ -378,9 +411,8 @@ function EntryView({ s: initial, tx: t0, bal }: { s: Scope; tx: Tx; bal?: number
     {s.manages && needsVerify(tx) && !locked && <div className="sh-acts one">
       <button className="btn g" onClick={async () => { if (await ui.run(() => verifyTxs(s.org.id, [tx], whoOf(s)), 'Entry verified')) ui.close(); }}>
         <Icon n="check" s={16} />Mark as verified</button></div>}
-    {(canEdit || canDelete) && <div className={`sh-acts ${canEdit && canDelete ? '' : 'one'}`}>
-      {canDelete && <button className="btn o danger" onClick={() => void deleteEntry(ui, s, tx)}><Icon n="trash" s={16} />Delete</button>}
-      {canEdit && <button className="btn b" onClick={() => ui.open(<RecordEditor s={s} tx={tx} initialType={tx.type} />)}><Icon n="edit" s={16} />Edit</button>}
+    {canEdit && <div className="sh-acts one">
+      <button className="btn b" onClick={() => ui.open(<RecordEditor s={s} tx={tx} initialType={tx.type} />)}><Icon n="edit" s={16} />Edit</button>
     </div>}
   </>);
 }
