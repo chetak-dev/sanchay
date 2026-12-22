@@ -158,10 +158,20 @@ service cloud.firestore {
         function isRestore() {
           return resource.data.get('active', true) == false && request.resource.data.get('active', false) == true;
         }
+        // Taking a devotee off the lists: only 30+ days after they left, and it is final.
+        function removalOk() {
+          let was = resource.data.get('removed', false) == true;
+          let now = request.resource.data.get('removed', false) == true;
+          return (was == now && (!was || !isRestore()))
+            || (!was && now && resource.data.get('active', true) == false
+              && resource.data.get('endDate', null) is timestamp
+              && resource.data.endDate <= request.time - duration.value(30, 'd'));
+        }
         allow read: if isSignedIn() && canSeeRent();
-        allow create: if canManageThisOrg();
+        allow create: if canManageThisOrg() && request.resource.data.get('removed', false) == false;
         allow update: if canManageThisOrg()
-          && (!isRestore() || !twoPersonOn() || secondOk('restore_' + tenantId));
+          && (!isRestore() || !twoPersonOn() || secondOk('restore_' + tenantId))
+          && removalOk();
         // Soft delete only (deleted: true), so tenant and payment history is kept.
         allow delete: if false;
       }
@@ -189,19 +199,26 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p))
             && get(/databases/$(database)/documents/organizations/$(orgId)/reportLocks/$(p)).data.locked == true;
         }
+        // Rent of a devotee taken off the lists stays in the totals for good.
+        function tenantRemoved(id) {
+          let path = /databases/$(database)/documents/organizations/$(orgId)/tenants/$(id);
+          return id is string && id != '' && exists(path) && get(path).data.get('removed', false) == true;
+        }
         allow read: if isSignedIn() && canSeeRent();
         // A finalised month is read-only: existing payments in it can't be edited or
         // removed. New (late) rent for a closed month may still be recorded.
         allow create: if canManageThisOrg();
         allow update: if canManageThisOrg()
           && !lockedMonth(request.resource.data.period)
-          && !lockedMonth(resource.data.period);
+          && !lockedMonth(resource.data.period)
+          && !tenantRemoved(resource.data.get('tenantId', ''));
         // A receipt number may be stamped once, even on a payment in a closed month.
         allow update: if canManageThisOrg()
           && resource.data.get('receiptNo', null) == null
           && request.resource.data.receiptNo is string
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receiptNo']);
         allow delete: if canManageThisOrg() && !lockedMonth(resource.data.period)
+          && !tenantRemoved(resource.data.get('tenantId', ''))
           && existsAfter(/databases/$(database)/documents/organizations/$(orgId)/deletedRentPayments/$(paymentId));
       }
 

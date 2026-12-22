@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { addCategory, addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
   currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, MON, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON, catColor,
@@ -37,6 +37,7 @@ function shareEntry(s: Scope, t: Tx, bal?: number) {
 }
 
 const SWIPE_GO = 76;
+const ROW_LIMIT = 150;
 const TIP_KEY = 'swipeTipSeen';
 /** Touch screens: swipe an entry right to share it, left to edit it. A tap still opens it. */
 function SwipeRow({ children, onShare, onEdit }: { children: ReactNode; onShare: () => void; onEdit?: () => void }) {
@@ -136,6 +137,9 @@ export default function Records({ s }: { s: Scope }) {
   const [range, setRange] = useState<Range>('month');
   const [filter, setFilter] = useState<'all' | TxType>('all');
   const [q, setQ] = useState('');
+  // Typing stays responsive; the list catches up when the device is free.
+  const dq = useDeferredValue(q);
+  const [limit, setLimit] = useState(ROW_LIMIT);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
   const [dir, setDir] = useState(0);
   const [showAdv, setShowAdv] = useState(false);
@@ -155,7 +159,7 @@ export default function Records({ s }: { s: Scope }) {
   const first = useMemo(() => ledger.reduce((m, t) => (periodOf(t.date) < m ? periodOf(t.date) : m), cur), [ledger, cur]);
   const toVerify = useMemo(() => (s.txs ?? []).filter(needsVerify).length, [s.txs]);
 
-  const searching = !!q.trim() || advCount > 0;
+  const searching = !!dq.trim() || advCount > 0;
   // A search or filter always looks through every month.
   const multi = (s.admin && range !== 'month') || searching;
   const from = searching || (multi && range === 'all') ? first : !multi ? month : [first, shift(cur, range === '6m' ? -5 : -11)].sort()[1];
@@ -166,7 +170,7 @@ export default function Records({ s }: { s: Scope }) {
     const inMonth = ledger.filter(t => { const p = periodOf(t.date); return p >= from && p <= to; }).sort((a, b) => a.date.getTime() - b.date.getTime());
     let run = opening;
     const rows = inMonth.map(t => ({ t, bal: (run += t.type === 'credit' ? t.amount : -t.amount) }));
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     const min = parseFloat(adv.min), max = parseFloat(adv.max);
     const match = (t: Tx) => (filter === 'all' || t.type === filter) && (!needle || t.note.toLowerCase().includes(needle))
       && (!(min >= 0) || t.amount >= min) && (!(max >= 0) || t.amount <= max)
@@ -176,7 +180,8 @@ export default function Records({ s }: { s: Scope }) {
     const shown = rows.filter(r => match(r.t)).reverse();
     const found = { inn: sumType(shown.map(r => r.t), 'credit'), out: sumType(shown.map(r => r.t), 'debit') };
     return { opening, closing: run, inn: sumType(inMonth, 'credit'), out: sumType(inMonth, 'debit'), shown, rows, found };
-  }, [ledger, from, to, filter, q, adv]);
+  }, [ledger, from, to, filter, dq, adv]);
+  useEffect(() => { setLimit(ROW_LIMIT); }, [from, to, filter, dq, adv]);
   const groups = useMemo(() => {
     const g: { p: string; rows: typeof view.shown; inn: number; out: number }[] = [];
     for (const r of view.shown) {
@@ -218,6 +223,11 @@ export default function Records({ s }: { s: Scope }) {
   // Newest two months start open; searching opens everything.
   const isOpen = (p: string, i: number) => !multi || searching || (openMap[p] ?? i < 2);
   const anyOpen = groups.some((g, i) => isOpen(g.p, i));
+  // Very long lists (searches, many months) are drawn in pages so phones stay fast.
+  const openRows = !multi ? view.shown.length : groups.reduce((a, g, i) => a + (isOpen(g.p, i) ? g.rows.length : 0), 0);
+  const hidden = openRows - Math.min(limit, openRows);
+  let budget = limit;
+  const take = <T,>(rows: T[]) => { const r = rows.slice(0, Math.max(0, budget)); budget -= r.length; return r; };
   const toggleAll = () => setOpenMap(Object.fromEntries(groups.map(g => [g.p, !anyOpen])));
   const rowEl = ({ t, bal }: (typeof view.shown)[number]) => {
     const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
@@ -335,7 +345,7 @@ export default function Records({ s }: { s: Scope }) {
         <span className="r">Cash out</span><span className="r">Cash in</span><span className="r bh">Balance</span></div>
       {!view.shown.length ? <div className="card"><Empty icon="book" title={searching || filter !== 'all' ? 'Nothing matches' : `No entries in ${spanLabel}`}
         text={searching || filter !== 'all' ? 'Try another word or clear the filters.' : canAdd && !locked ? 'Tap + New at the bottom to add one.' : undefined} /></div>
-        : !multi ? days(view.shown)
+        : !multi ? days(take(view.shown))
         : groups.map((g, i) => {
           const o = isOpen(g.p, i);
           return (<div key={g.p} className="mgroup">
@@ -345,9 +355,10 @@ export default function Records({ s }: { s: Scope }) {
                 <small>{g.rows.length} entr{g.rows.length === 1 ? 'y' : 'ies'}{s.locks.has(g.p) ? ' · closed' : ''}</small></span>
               <span className="mt"><span className="num out">−{money(g.out)}</span><span className="num in">+{money(g.inn)}</span></span>
             </button>
-            {o && days(g.rows)}
+            {o && budget > 0 && days(take(g.rows))}
           </div>);
         })}
+      {hidden > 0 && <button className="btn o morerows" onClick={() => setLimit(l => l + ROW_LIMIT)}>Show more entries · {hidden} left</button>}
       </div>
     </div>
   </>);

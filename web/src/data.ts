@@ -344,6 +344,9 @@ export const softDeleteTenant = (orgId: string, t: Tenant, who: Who) =>
   tenantWrite(orgId, t.id, { active: false, deleted: true, deletedAt: serverTimestamp(), deletedBy: who.uid }, who, 'Deleted', t.name);
 export const restoreTenant = (orgId: string, t: Tenant, who: Who) =>
   tenantWrite(orgId, t.id, { active: true, deleted: false, endDate: null, endPeriod: null }, who, 'Restored', t.name);
+/** Takes a devotee who left 30+ days ago off every list. The record stays, so their rent keeps counting in totals and reports. */
+export const removeTenant = (orgId: string, t: Tenant, who: Who) =>
+  tenantWrite(orgId, t.id, { removed: true, removedAt: serverTimestamp(), removedBy: who.uid }, who, 'Removed', t.name);
 
 export interface PaymentInput { tenantId: string; period: string; amount: number; date: Date; mode: string; note: string }
 const payMap = (p: PaymentInput) => ({ tenantId: p.tenantId, period: p.period, amount: p.amount,

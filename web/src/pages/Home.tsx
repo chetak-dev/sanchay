@@ -76,15 +76,20 @@ export default function Home({ s }: { s: Scope }) {
 function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
   const ui = useUI();
   const [all, setAll] = useState(false);
+  const [q, setQ] = useState('');
   const host = s.user.role === 'host';
   const bal = (o: Scope['orgs'][number]) => (o.id === s.org.id && s.txs ? balance : o.balance);
   const list = s.orgs;
   const FOLD = 4;
   // Fixed order so tiles never jump; when folded, the current organization takes the last visible slot if needed.
   const curIdx = list.findIndex(o => o.id === s.org.id);
-  const shown = all ? list : curIdx < FOLD ? list.slice(0, FOLD) : [...list.slice(0, FOLD - 1), list[curIdx]];
+  const needle = q.trim().toLowerCase();
+  const shown = all ? (needle ? list.filter(o => o.name.toLowerCase().includes(needle)) : list)
+    : curIdx < FOLD ? list.slice(0, FOLD) : [...list.slice(0, FOLD - 1), list[curIdx]];
   return (<div className="wrap orgs-wrap"><div className="card orgcard">
     <div className="card-h"><h2>Organizations <span className="faint">· {s.orgs.length}</span></h2></div>
+    {all && list.length > 12 && <label className="search orgsearch"><Icon n="search" s={17} /><input placeholder="Search organizations" value={q} onChange={e => setQ(e.target.value)} />
+      {q && <button onClick={() => setQ('')} aria-label="Clear search"><Icon n="x" s={16} /></button>}</label>}
     <div className="orggrid">
       {shown.map(o => {
         const v = bal(o);
@@ -99,7 +104,7 @@ function OrgGrid({ s, balance }: { s: Scope; balance: number }) {
       {host && (all || list.length <= FOLD) && <button className="ogt add" onClick={() => ui.open(<OrgsSheet user={s.user} orgs={s.orgs} />)}>
         <Icon n="plus" s={16} />Add organization</button>}
     </div>
-    {list.length > FOLD && <button className="more" onClick={() => setAll(v => !v)}>{all ? 'Show less' : `Show all ${list.length} organizations`}
+    {list.length > FOLD && <button className="more" onClick={() => { setAll(v => !v); setQ(''); }}>{all ? 'Show less' : `Show all ${list.length} organizations`}
       <Icon n={all ? 'up' : 'down'} s={16} /></button>}
   </div></div>);
 }

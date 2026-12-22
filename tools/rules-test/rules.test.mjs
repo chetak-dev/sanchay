@@ -220,5 +220,30 @@ await t('disabled Site Admin has no access', assertFails(getDoc(doc(as(H3), 'met
 await t('nobody makes themselves Site Admin without an invite', assertFails(setDoc(doc(as({ uid: 'zz', email: 'zz@x.com' }), 'users/zz'), { role: 'host', email: 'zz@x.com' })));
 await t('a member cannot read other profiles', assertFails(getDoc(doc(as(MEMBER), 'users/h2'))));
 
+// Removing a devotee who left: only 30+ days after leaving, final, and their payments stay.
+await env.withSecurityRulesDisabled(async c => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'organizations/A/tenants/recent'), { name: 'Recent', active: false, deleted: false, endDate: Timestamp.fromDate(new Date(Date.now() - 10 * 864e5)) });
+  await setDoc(doc(db, 'organizations/A/tenants/oldleft'), { name: 'Old', active: false, deleted: false, endDate: Timestamp.fromDate(new Date(Date.now() - 45 * 864e5)) });
+  await setDoc(doc(db, 'organizations/A/tenants/stay'), { name: 'Stay', active: true, deleted: false });
+  await setDoc(doc(db, 'organizations/A/rentPayments/p3'), { tenantId: 'oldleft', period: '2026-08', amount: 700 });
+});
+const rm = { removed: true, removedAt: serverTimestamp(), removedBy: 'host' };
+await t('devotee who left 10 days ago cannot be removed', assertFails(updateDoc(doc(as(HOST), 'organizations/A/tenants/recent'), rm)));
+await t('active devotee cannot be removed', assertFails(updateDoc(doc(as(HOST), 'organizations/A/tenants/stay'), rm)));
+await t('member cannot remove a devotee', assertFails(updateDoc(doc(as(MEMBER), 'organizations/A/tenants/oldleft'), rm)));
+await t('devotee who left 45 days ago can be removed', assertSucceeds(updateDoc(doc(as(HOST), 'organizations/A/tenants/oldleft'), rm)));
+await t('removal cannot be undone', assertFails(updateDoc(doc(as(HOST), 'organizations/A/tenants/oldleft'), { removed: false })));
+await t('removed devotee cannot be restored', assertFails(updateDoc(doc(as(HOST), 'organizations/A/tenants/oldleft'), { active: true })));
+await t('new devotee cannot start as removed', assertFails(setDoc(doc(as(HOST), 'organizations/A/tenants/newr'), { name: 'N', active: true, removed: true })));
+await t('rent of a removed devotee cannot be changed', assertFails(updateDoc(doc(as(HOST), 'organizations/A/rentPayments/p3'), { amount: 1 })));
+await t('rent of a removed devotee cannot be removed', assertFails((() => {
+  const db = as(HOST), b = writeBatch(db);
+  b.set(doc(db, 'organizations/A/deletedRentPayments/p3'), { tenantId: 'oldleft', period: '2026-08', amount: 700, deletedBy: 'host', restoredAt: null });
+  b.delete(doc(db, 'organizations/A/rentPayments/p3'));
+  return b.commit();
+})()));
+await t('a receipt number can still be stamped on it', assertSucceeds(updateDoc(doc(as(HOST), 'organizations/A/rentPayments/p3'), { receiptNo: 'R-9' })));
+
 await env.cleanup();
 console.log(`\n${n} rules tests passed`);

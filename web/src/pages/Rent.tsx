@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  addPayment, addTenant, askRequest, assignReceiptNo, offboardTenant, removePayment, restorePayment, restoreTenant, updatePayment, updateTenant, useRemovedPayments,
+  addPayment, addTenant, askRequest, assignReceiptNo, offboardTenant, removePayment, removeTenant, restorePayment, restoreTenant, updatePayment, updateTenant, useRemovedPayments,
 } from '../data';
 import {
   collectedRent, currentPeriod, dayLabel, duePeriods, expectedRent, initials, isoDate, money, MON, paidFor, periodLabel,
-  periodOf, periodShort, shift, type Payment, type Tenant,
+  periodOf, periodShort, REMOVE_AFTER_DAYS, removableFrom, shift, type Payment, type Tenant,
 } from '../model';
 import { AmountField, downloadCsv, Empty, Field, friendly, Icon, SheetBar, Skeleton, TypedConfirm, useUI, whatsapp } from '../ui';
 import { rentReceipt, rentReminder, rentStatement } from '../messages';
@@ -27,7 +27,7 @@ export default function Rent({ s }: { s: Scope }) {
   }), [tenants, payments, cur]);
   if (!tenants || !payments) return <Skeleton kind="rent" />;
 
-  const past = tenants.filter(t => !t.active || t.deleted);
+  const past = tenants.filter(t => (!t.active || t.deleted) && !t.removed);
   const owed = rows.reduce((a, r) => a + r.owed, 0);
   const withDues = rows.filter(r => r.owed > 0);
   const needle = q.trim().toLowerCase();
@@ -98,20 +98,24 @@ export default function Rent({ s }: { s: Scope }) {
       <div className="card-h"><h2>Recent collections</h2><span className="faint small">tap to edit or undo</span></div>
       {[...payments].sort((a, b) => b.date.getTime() - a.date.getTime()).slice(0, 6).map(p => {
         const t = tenants.find(x => x.id === p.tenantId);
-        return t && <button key={p.id} className="rec" onClick={() => openCollect(ui, s, t, p.period)}>
+        return t && !t.removed && <button key={p.id} className="rec" onClick={() => openCollect(ui, s, t, p.period)}>
           <span className="ico" style={{ background: detailColor(t.name) }}>{initials(t.name)}</span>
           <span className="grow"><span className="t ell">{t.name}</span><span className="s">{periodShort(p.period)} · {p.mode || 'Cash'} · {dayLabel(p.date)}{s.locks.has(p.period) ? ' · closed' : ''}</span></span>
           <span className="a num in">{money(p.amount)}</span></button>;
       })}
     </div>}
     {past.length > 0 && <div className="card">
-      <div className="card-h"><h2>Past devotees</h2></div>
+      <div className="card-h"><h2>Past devotees</h2><span className="faint small">kept {REMOVE_AFTER_DAYS} days after leaving</span></div>
       {past.map(t => {
         const gap = duePeriods(t, payments, cur);
+        const from = removableFrom(t);
+        const canRemove = s.manages && !t.deleted && !!from && from.getTime() <= Date.now();
         return (<div key={t.id} className="rec static">
           <span className="ico dim">{initials(t.name)}</span>
           <span className="grow"><span className="t ell">{t.name}</span>
-            <span className="s">{t.deleted ? 'Deleted' : `Left ${t.endDate ? dayLabel(t.endDate) : ''}`} · {money(t.monthlyRent)}/month</span></span>
+            <span className="s">{t.deleted ? 'Deleted' : `Left ${t.endDate ? dayLabel(t.endDate) : ''}`} · {money(t.monthlyRent)}/month
+              {from && !canRemove && <> · can be removed from {dayLabel(from)}</>}</span></span>
+          {canRemove && <button className="btn o sm danger" onClick={() => ui.open(<RemoveTenant s={s} t={t} />)}>Remove</button>}
           {s.user.role === 'host' && (s.requests.some(r => r.id === `restore_${t.id}`) ? <span className="faint small">Waiting for 2nd manager</span>
             : <button className="btn o sm" onClick={() => ui.open(<TypedConfirm title={`Restore ${t.name}?`} name={t.name} action={s.org.twoPerson ? 'Ask to restore' : 'Restore'} tone="b"
             ack={gap.length ? `I understand ${money(gap.length * t.monthlyRent)} (${gap.length} month${gap.length > 1 ? 's' : ''}) will show as rent due` : 'I understand they become an active devotee again'}
@@ -133,6 +137,20 @@ export default function Rent({ s }: { s: Scope }) {
 
 type Span = '6m' | '12m' | 'all';
 
+/** Final step for a devotee who left 30+ days ago: off every list, while their rent stays in all totals. */
+function RemoveTenant({ s, t }: { s: Scope; t: Tenant }) {
+  const ui = useUI();
+  const paid = (s.payments ?? []).filter(p => p.tenantId === t.id);
+  const total = paid.reduce((a, p) => a + p.amount, 0);
+  const unpaid = t.endDate ? duePeriods(t, s.payments ?? [], periodOf(t.endDate)) : [];
+  return (<TypedConfirm title={`Remove ${t.name}?`} name={t.name} action="Remove for good"
+    ack="I understand this cannot be undone"
+    message={<span><b>{t.name}</b> left on {t.endDate ? dayLabel(t.endDate) : '—'} and will be taken off every devotee list.
+      Their <b>{paid.length} rent payment{paid.length === 1 ? '' : 's'} ({money(total)})</b> stay in the cashbook, reports and totals and cannot be removed.
+      {unpaid.length > 0 && <> They still had <b>{unpaid.length} unpaid month{unpaid.length > 1 ? 's' : ''} ({money(unpaid.length * t.monthlyRent)})</b> before leaving; reports keep showing it.</>}</span>}
+    onConfirm={async () => { if (await ui.run(() => removeTenant(s.org.id, t, whoOf(s)), `${t.name} removed`)) ui.close(); }} />);
+}
+
 /** Tenants × months grid: what each tenant paid (or still owes) month by month. */
 function RentGrid({ s, tenants, payments }: { s: Scope; tenants: Tenant[]; payments: Payment[] }) {
   const ui = useUI();
@@ -150,9 +168,9 @@ function RentGrid({ s, tenants, payments }: { s: Scope; tenants: Tenant[]; payme
     return { t, cells, total: cells.reduce((a, c) => a + c.paid, 0), dues: cells.filter(c => c.owes && c.paid <= 0).length };
   }).filter(r => r.total > 0 || r.cells.some(c => c.owes))
     .sort((a, b) => Number(b.t.active) - Number(a.t.active) || a.t.name.localeCompare(b.t.name));
-  // Offboarded devotees are hidden unless asked for (their past months still count in the totals below).
-  const pastCount = allRows.filter(r => !r.t.active || r.t.deleted).length;
-  const rows = showPast ? allRows : allRows.filter(r => r.t.active && !r.t.deleted);
+  // Offboarded devotees are hidden unless asked for, removed ones always (their past months still count in the totals below).
+  const pastCount = allRows.filter(r => (!r.t.active || r.t.deleted) && !r.t.removed).length;
+  const rows = showPast ? allRows.filter(r => !r.t.removed) : allRows.filter(r => r.t.active && !r.t.deleted);
   const foot = months.map(p => ({
     got: allRows.reduce((a, r) => a + paidFor(payments, r.t.id, p), 0),
     exp: allRows.reduce((a, r) => a + (owes(r.t, p) ? r.t.monthlyRent : 0), 0),
@@ -161,7 +179,7 @@ function RentGrid({ s, tenants, payments }: { s: Scope; tenants: Tenant[]; payme
   const dues = allRows.reduce((a, r) => a + r.dues, 0);
   const csv = () => downloadCsv(`${s.org.name} rent ${periodShort(months[months.length - 1])} to ${periodShort(cur)}.csv`, [
     ['Devotee', 'Status', 'Monthly rent', ...months.map(periodShort), 'Total paid'],
-    ...allRows.map(r => [r.t.name, r.t.active && !r.t.deleted ? 'Active' : 'Left', r.t.monthlyRent, ...r.cells.map(c => (c.paid > 0 ? c.paid : c.owes ? 'Due' : '')), r.total]),
+    ...allRows.map(r => [r.t.name, r.t.active && !r.t.deleted ? 'Active' : r.t.removed ? 'Left (removed)' : 'Left', r.t.monthlyRent, ...r.cells.map(c => (c.paid > 0 ? c.paid : c.owes ? 'Due' : '')), r.total]),
     ['Collected', '', '', ...foot.map(f => f.got), got],
   ]);
 

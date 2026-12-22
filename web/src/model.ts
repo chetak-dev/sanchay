@@ -47,7 +47,13 @@ export const needsVerify = (t: Tx) => VERIFY_ON && t.verified === false && !t.pe
 export interface Tenant {
   id: string; name: string; monthlyRent: number; startDate: Date; startPeriod: string;
   active: boolean; endDate: Date | null; deleted: boolean; phone: string;
+  /** Left 30+ days ago and taken off the lists; their months and payments still count everywhere. */
+  removed: boolean;
 }
+/** Days a devotee stays in "Past devotees" after leaving before they can be removed. */
+export const REMOVE_AFTER_DAYS = 30;
+/** Date from which an offboarded devotee may be removed (null while active). */
+export const removableFrom = (t: Tenant) => t.active || !t.endDate ? null : new Date(t.endDate.getTime() + REMOVE_AFTER_DAYS * 864e5);
 export interface Payment {
   id: string; tenantId: string; period: string; amount: number; date: Date;
   createdBy: string; mode: string; note: string; receiptNo: string;
@@ -120,7 +126,7 @@ export function parseTenant(s: DocumentSnapshot): Tenant {
   return {
     id: s.id, name: str(d.name), monthlyRent: num(d.monthlyRent), startDate: start,
     startPeriod: periodOf(start), active: bool(d.active, true), endDate: d.endDate ? toDate(d.endDate) : null,
-    deleted: bool(d.deleted), phone: str(d.phone),
+    deleted: bool(d.deleted), phone: str(d.phone), removed: d.removed === true,
   };
 }
 

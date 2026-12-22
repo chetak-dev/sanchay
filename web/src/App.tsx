@@ -138,18 +138,7 @@ export default function App({ user }: { user: AppUser }) {
   if (orgsLive.error) return <div className="center-page"><Empty icon="alert" title="Couldn't load your organizations" text="Check your connection and reload the page." /></div>;
   if (!orgsLive.data) return <Splash />;
 
-  const openOrgs = () => ui.open(<>
-    <div className="sh"><span className="grow">Organizations</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
-    {orgs.map(o => (
-      <button key={o.id} className="rec" onClick={() => pickOrg(o.id)}>
-        <span className="ico sq" style={{ background: orgColor(o.id) }}>{initials(o.name)}</span>
-        <span className="grow"><span className="t ell">{o.name}</span>
-          <span className="s">{managesOrg(user, o.id) ? 'You manage this' : admin ? 'View only' : describePerms(permsIn(user, o.id))}</span></span>
-        {o.balance !== null && <span className="a num">{smoney(o.balance)}</span>}
-        {o.id === org?.id && <span className="tick"><Icon n="check" s={18} /></span>}
-      </button>))}
-    {user.role === 'host' && <button className="more" onClick={() => ui.open(<OrgsSheet user={user} orgs={orgs} />)}>Manage organizations</button>}
-  </>);
+  const openOrgs = () => ui.open(<OrgPicker user={user} orgs={orgs} current={org?.id ?? null} admin={admin} pick={pickOrg} />);
 
   const openMe = () => ui.open(<>
     <div className="sh"><span className="ico" style={{ background: 'var(--brand)' }}>{initials(user.displayName || user.email)}</span>
@@ -220,6 +209,29 @@ export default function App({ user }: { user: AppUser }) {
       {nav.slice(half).map(tabBtn)}
       <MadeWith className="rail" />
     </nav>
+  </>);
+}
+
+/** Organization switcher; a search box appears once there are many. */
+function OrgPicker({ user, orgs, current, admin, pick }: { user: AppUser; orgs: Org[]; current: string | null; admin: boolean; pick: (id: string) => void }) {
+  const ui = useUI();
+  const [q, setQ] = useState('');
+  const needle = q.trim().toLowerCase();
+  const list = needle ? orgs.filter(o => o.name.toLowerCase().includes(needle)) : orgs;
+  return (<>
+    <div className="sh"><span className="grow">Organizations</span><button className="x" onClick={ui.close} aria-label="Close"><Icon n="x" /></button></div>
+    {orgs.length > 8 && <label className="search orgsearch"><Icon n="search" s={17} /><input placeholder={`Search ${orgs.length} organizations`} value={q} onChange={e => setQ(e.target.value)} />
+      {q && <button onClick={() => setQ('')} aria-label="Clear search"><Icon n="x" s={16} /></button>}</label>}
+    {list.map(o => (
+      <button key={o.id} className="rec" onClick={() => pick(o.id)}>
+        <span className="ico sq" style={{ background: orgColor(o.id) }}>{initials(o.name)}</span>
+        <span className="grow"><span className="t ell">{o.name}</span>
+          <span className="s">{managesOrg(user, o.id) ? 'You manage this' : admin ? 'View only' : describePerms(permsIn(user, o.id))}</span></span>
+        {o.balance !== null && <span className="a num">{smoney(o.balance)}</span>}
+        {o.id === current && <span className="tick"><Icon n="check" s={18} /></span>}
+      </button>))}
+    {!list.length && <div className="sh-body muted">No organization matches “{q.trim()}”.</div>}
+    {user.role === 'host' && <button className="more" onClick={() => ui.open(<OrgsSheet user={user} orgs={orgs} />)}>Manage organizations</button>}
   </>);
 }
 
