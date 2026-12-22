@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from 'react';
 import { addCategory, addTx, approveTx, deleteTx, rejectTx, restoreTx, updateTx, useDeletedTxs, useUsers, verifyTxs, type DeletedTx } from '../data';
 import {
-  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON, catColor,
+  currentPeriod, dayKey, dayLabel, isoDate, ledgerOnly, money, MON, needsVerify, periodLabel, periodOf, periodShort, APPROVALS_ON, VERIFY_ON, catColor,
   periodStart, shift, smoney, sumType, timeLabel, type Tx, type TxType,
 } from '../model';
 import { downloadCsv, Empty, Field, Icon, SheetBar, Skeleton, useUI } from '../ui';
@@ -159,25 +159,34 @@ export default function Records({ s }: { s: Scope }) {
       Math.round(r.bal * 100) / 100, ...(VERIFY_ON ? [needsVerify(r.t) ? 'To verify' : 'Verified'] : [])]),
   ]);
 
-  let lastDay = '';
   // Newest two months start open; searching opens everything.
   const isOpen = (p: string, i: number) => !multi || searching || (openMap[p] ?? i < 2);
   const anyOpen = groups.some((g, i) => isOpen(g.p, i));
   const toggleAll = () => setOpenMap(Object.fromEntries(groups.map(g => [g.p, !anyOpen])));
   const rowEl = ({ t, bal }: (typeof view.shown)[number]) => {
-    const d = dayKey(t.date);
-    const pill = d !== lastDay ? <div className="daypill"><span className="pill">{dayLabel(t.date)}{d === dayKey(new Date()) ? ' • Today' : ''}</span></div> : null;
-    lastDay = d;
     const label = t.note || (t.type === 'credit' ? 'Cash in' : 'Cash out');
-    return (<div key={t.id}>{pill}
-      <button className="lrow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
-        <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
-          <span className="grow"><span className="d tl"><span className="ell">{label}</span><VerifyTag t={t} /></span>
-            <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /><span className="bal num">Bal. {smoney(bal)}</span></span></span></span>
-        <span className="c o num">{t.type === 'debit' ? money(t.amount) : ''}</span>
-        <span className="c i num">{t.type === 'credit' ? money(t.amount) : ''}</span>
-        <span className="bc num">{smoney(bal)}</span>
-      </button></div>);
+    const credit = t.type === 'credit';
+    return (<button key={t.id} className="erow" onClick={() => openRecord(ui, s, t, t.type, bal)}>
+      <span className="e"><TypeIcon t={t} cat={catNameOf(s, t.categoryId)} />
+        <span className="grow"><span className="tl"><span className="nm">{label}</span><VerifyTag t={t} /></span>
+          <span className="t"><span>{timeLabel(t.date)}</span><CatLabel name={catNameOf(s, t.categoryId)} /></span></span></span>
+      <span className="amt num"><b className={credit ? 'in' : 'out'}>{credit ? '+' : '\u2212'}{money(t.amount)}</b><small>Bal {smoney(bal)}</small></span>
+      <span className="c o num">{credit ? '' : money(t.amount)}</span>
+      <span className="c i num">{credit ? money(t.amount) : ''}</span>
+      <span className="bc num">{smoney(bal)}</span>
+    </button>);
+  };
+  // Entries of one day share a card; the date sits in a calendar-style rail on its left instead of a header.
+  const today = dayKey(new Date());
+  const days = (rows: typeof view.shown) => {
+    const out: { d: string; date: Date; rows: typeof view.shown }[] = [];
+    rows.forEach(r => { const d = dayKey(r.t.date), last = out[out.length - 1]; if (last && last.d === d) last.rows.push(r); else out.push({ d, date: r.t.date, rows: [r] }); });
+    return out.map(b => (<div key={b.d + b.rows[0].t.id} className="dayblk">
+      <div className={`dgut ${b.d === today ? 'today' : ''}`} title={dayLabel(b.date)}>
+        <span className="dg"><small>{b.d === today ? 'Today' : b.date.toLocaleDateString('en-IN', { weekday: 'short' })}</small>
+          <b>{b.date.getDate()}</b><small>{MON[b.date.getMonth()]}</small></span></div>
+      <div className="drows">{b.rows.map(rowEl)}</div>
+    </div>));
   };
   return (<>
     <div className="hero" />
@@ -257,11 +266,11 @@ export default function Records({ s }: { s: Scope }) {
       </div>}
       {searching && view.shown.length > 0 && <div className="note"><Icon n="search" s={16} /><span>{view.shown.length} matching entr{view.shown.length === 1 ? 'y' : 'ies'}: in <b className="in">{money(view.found.inn)}</b> · out <b className="out">{money(view.found.out)}</b></span></div>}
       <div className={`swipe ${dir > 0 ? 'from-r' : dir < 0 ? 'from-l' : ''}`} key={multi ? 'multi' : month} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <div className="lhead"><span>Entries{multi && !searching && groups.length > 1 && <button className="link-btn" onClick={toggleAll}>{anyOpen ? 'Collapse all' : 'Expand all'}</button>}</span>
+      <div className="lhead ledger"><span>Entries{multi && !searching && groups.length > 1 && <button className="link-btn" onClick={toggleAll}>{anyOpen ? 'Collapse all' : 'Expand all'}</button>}</span>
         <span className="r">Cash out</span><span className="r">Cash in</span><span className="r bh">Balance</span></div>
       {!view.shown.length ? <div className="card"><Empty icon="book" title={searching || filter !== 'all' ? 'Nothing matches' : `No entries in ${spanLabel}`}
         text={searching || filter !== 'all' ? 'Try another word or clear the filters.' : canAdd && !locked ? 'Tap + New at the bottom to add one.' : undefined} /></div>
-        : !multi ? view.shown.map(rowEl)
+        : !multi ? days(view.shown)
         : groups.map((g, i) => {
           const o = isOpen(g.p, i);
           return (<div key={g.p} className="mgroup">
@@ -271,7 +280,7 @@ export default function Records({ s }: { s: Scope }) {
                 <small>{g.rows.length} entr{g.rows.length === 1 ? 'y' : 'ies'}{s.locks.has(g.p) ? ' · closed' : ''}</small></span>
               <span className="mt"><span className="num out">−{money(g.out)}</span><span className="num in">+{money(g.inn)}</span></span>
             </button>
-            {o && g.rows.map(rowEl)}
+            {o && days(g.rows)}
           </div>);
         })}
       </div>
